@@ -779,6 +779,57 @@ def ask_openrouter(user_text, reminder=None, model=None):
     return reply
 
 
+# GROQ_V1 (Imran, 28 Nov): Groq, free and very fast (OpenAI-style chat API). Key + model from the room's "API key" box.
+#   Free plan on his account: gpt-oss-120b = 30 requests/min, 1,000 requests/day, 8K tokens/min.
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
+
+
+def groq_model():
+    return os.getenv("GROQ_MODEL", "").strip() or GROQ_MODELS[0]
+
+
+def groq_send(payload, timeout=None):
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        raise ValueError("Groq isn't configured. Add the Groq API key in the room (button API key).")
+    headers = {"Content-Type": "application/json", "Authorization": "Bearer " + api_key}
+    payload = dict(payload)
+    if "gpt-oss" in payload.get("model", ""):
+        payload.setdefault("reasoning_effort", "low")     # short thinking = faster answer
+    args = (GROQ_URL, payload, headers) + ((timeout,) if timeout else ())
+    try:
+        return send_json(*args)
+    except urllib.error.HTTPError as error:
+        if error.code != 400 or not ({"response_format", "reasoning_effort"} & set(payload)):
+            raise
+        payload.pop("response_format", None)          # this model does not take these settings: ask again without them
+        payload.pop("reasoning_effort", None)
+        return send_json(*args)
+
+
+def ask_groq(user_text, reminder=None):
+    system = (PERSONALITY + day_summary_text() + said_hint() + context_hint() + story_hint()
+              + "\n\nReturn ONLY one JSON object with the keys response, emotion, animation, actions. No other text.")
+    data = groq_send({
+        "model": groq_model(),
+        "messages": [{"role": "system", "content": system}] + messages_for(user_text, reminder),
+        "temperature": 0.9,
+        "max_tokens": 1500,
+        "response_format": {"type": "json_object"},
+    }, 60)
+    text = data["choices"][0]["message"].get("content") or ""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+    reply = json.loads(text[text.find("{"): text.rfind("}") + 1])
+    if not isinstance(reply.get("actions"), list):
+        reply["actions"] = []
+    if reply.get("emotion") not in EMOTIONS:
+        reply["emotion"] = "amused"
+    if reply.get("animation") not in ANIMATIONS:
+        reply["animation"] = "idle"
+    return reply
+
+
 # COUNCIL_V1 (Imran, 27 Nov): AI Council Chat on this laptop (http://127.0.0.1:8765) is her main brain.
 #   It runs Gemini or Claude on Imran's own subscriptions (no API bill), or DeepSeek / Grok free on OpenRouter.
 #   FAST talking brain = council_fast (default gemini). Hard questions (/think) = council_smart (default claude).
@@ -1096,11 +1147,16 @@ CLOUD_FAIL = [None]
 
 def ask_brain(user_text, provider):
     CLOUD_FAIL[0] = None
-    reply = _ask_brain(user_text, provider, 2 if provider in ("council", "gemini", "vertex", "venice", "openrouter", "claude") else MAX_ATTEMPTS)
-    backup = "openrouter" if provider != "openrouter" else None   # COUNCIL_V1: free OpenRouter backup, never Ollama (slow PC)
-    if reply is None and backup and CLOUD_FAIL[0] and os.getenv("OPENROUTER_API_KEY"):
-        print("%s could not answer (%s). Using free OpenRouter for this reply." % (provider, CLOUD_FAIL[0]))
+    reply = _ask_brain(user_text, provider, 2 if provider in ("council", "gemini", "vertex", "venice", "openrouter", "groq", "claude") else MAX_ATTEMPTS)
+    # GROQ_V1: backups in order: free Groq (fast), then free OpenRouter. Never Ollama (slow PC).
+    for backup, env in (("groq", "GROQ_API_KEY"), ("openrouter", "OPENROUTER_API_KEY")):
+        if reply is not None or backup == provider or not CLOUD_FAIL[0] or not os.getenv(env):
+            continue
+        print("%s could not answer (%s). Using free %s for this reply." % (provider, CLOUD_FAIL[0], backup))
+        failed, CLOUD_FAIL[0] = CLOUD_FAIL[0], None
         reply = _ask_brain(user_text, backup, 2)
+        if reply is None and not CLOUD_FAIL[0]:
+            CLOUD_FAIL[0] = failed
     return reply
 
 
@@ -1133,6 +1189,8 @@ def _ask_brain(user_text, provider, max_attempts):
                 reply = ask_venice(user_text, reminder)
             elif provider == "openrouter":
                 reply = ask_openrouter(user_text, reminder)
+            elif provider == "groq":                 # GROQ_V1
+                reply = ask_groq(user_text, reminder)
             else:
                 reply = ask_ollama(user_text, reminder)
 
@@ -1289,7 +1347,7 @@ def load_settings():
             data = json.load(f)
     except Exception:
         data = {}
-    for k in ("anthropic_api_key", "gemini_api_key", "vertex_api_key", "venice_api_key", "openrouter_api_key"):
+    for k in ("anthropic_api_key", "gemini_api_key", "vertex_api_key", "venice_api_key", "openrouter_api_key", "groq_api_key"):
         if data.get(k):
             data[k] = clean_key(data[k])
     if data.get("anthropic_api_key"):
@@ -1310,6 +1368,10 @@ def load_settings():
         os.environ["OPENROUTER_API_KEY"] = data["openrouter_api_key"]
     if data.get("openrouter_model"):
         os.environ["OPENROUTER_MODEL"] = data["openrouter_model"]
+    if data.get("groq_api_key"):                # GROQ_V1
+        os.environ["GROQ_API_KEY"] = data["groq_api_key"]
+    if data.get("groq_model"):
+        os.environ["GROQ_MODEL"] = data["groq_model"]
     if data.get("council_fast"):
         os.environ["COUNCIL_FAST"] = data["council_fast"]
     if data.get("council_smart"):
@@ -1360,6 +1422,9 @@ def settings_view():
         "venice_model": os.getenv("VENICE_MODEL", "").strip() or "deepseek-v4-1-flash",
         "openrouter_key": os.getenv("OPENROUTER_API_KEY", ""),
         "openrouter_model": os.getenv("OPENROUTER_MODEL", "").strip() or OPENROUTER_MODELS[0],
+        "groq_key": os.getenv("GROQ_API_KEY", ""),          # GROQ_V1
+        "groq_model": groq_model(),
+        "groq_models": GROQ_MODELS,
         "gemini_model": os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.5-flash-lite",
         "gemini_models": ["gemini-3.5-flash-lite", "gemini-3.8-flash"],
         "live_engine": live_setting("live_engine"),          # GEMINI_LIVE_V1
@@ -1381,11 +1446,11 @@ def settings_view():
 #     POST /think       -> hard questions: the live voice asks her big brain (OpenRouter free, then Gemini, then Venice,
 #                          Ollama only last) and says the answer
 # ============================================================================
-LIVE_MODELS = ["gemini-3.1-flash-live-preview", "gemini-3.8-live", "gemini-2.5-flash-native-audio-preview-12-2025"]   # 3.1 flash live = free tier on Google's pricing page
+LIVE_MODELS = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"]   # 28 Nov: 3.8 Live = Unlimited requests/day on his free project   # 3.1 flash live = free tier on Google's pricing page
 LIVE_VOICES = ["Leda", "Aoede", "Kore", "Zephyr", "Callirrhoe", "Despina"]
 LIVE_DEFAULTS = {"live_engine": "gemini", "live_model": LIVE_MODELS[0], "live_voice": "Leda"}
 LIVE_SETTING_ENV = {"live_engine": "LIVE_ENGINE", "live_model": "LIVE_MODEL", "live_voice": "LIVE_VOICE"}
-THINK_ORDER = ["gemini", "council", "openrouter"]   # GEMINI_ONLY_V1: Gemini key first (fastest), then Gemini through AI Council Chat, then free OpenRouter. Was: council first   # COUNCIL_V1 (Imran, 27 Nov): hard questions go to the smart council brain (Claude by default), free OpenRouter if it is closed
+THINK_ORDER = ["gemini", "groq", "council", "openrouter"]   # GROQ_V1: free Groq right after Gemini   # GEMINI_ONLY_V1: Gemini key first (fastest), then Gemini through AI Council Chat, then free OpenRouter. Was: council first   # COUNCIL_V1 (Imran, 27 Nov): hard questions go to the smart council brain (Claude by default), free OpenRouter if it is closed
 AUTH_TOKEN_URLS = [("v1beta", "https://generativelanguage.googleapis.com/v1beta/auth_tokens"),
                    ("v1alpha", "https://generativelanguage.googleapis.com/v1alpha/auth_tokens")]
 
@@ -1539,6 +1604,12 @@ def think_answer(question):
                     continue
                 model = council_mode("smart")
                 text = council_text(THINK_SYSTEM + "\n\n" + user, "smart", 120)
+            elif who == "groq":                     # GROQ_V1
+                if not os.getenv("GROQ_API_KEY"):
+                    continue
+                model = groq_model()
+                data = groq_send({"model": model, "messages": msgs, "max_tokens": 900}, 30)
+                text = re.sub(r"<think>.*?</think>", "", data["choices"][0]["message"].get("content") or "", flags=re.S).strip()
             elif who == "openrouter":
                 if not os.getenv("OPENROUTER_API_KEY"):
                     continue
@@ -1888,7 +1959,7 @@ Reply with ONLY one JSON object: {"do": "now" | "later" | "ignore" | "stop", "wh
 - ignore: listening sounds ("yeah", "ok", "mm", "haha", "nice"), laughing, talking to someone else in the room, noise, or words that repeat what she just said (her own echo).
 - stop: he wants her to stop or be quiet.
 If you are not sure between now and later, pick now. A presentation is less urgent than a chat: pick later more often then."""
-JUDGE_ORDER = ["gemini", "openrouter"]     # fastest first; no Claude (Imran, 12 Nov)
+JUDGE_ORDER = ["gemini", "groq", "openrouter"]     # fastest first; no Claude (Imran, 12 Nov)
 
 
 def judge_turn(heard, her="", show=False):
@@ -1918,6 +1989,13 @@ def judge_turn(heard, her="", show=False):
                     payload["generationConfig"].pop("thinkingConfig", None)
                     data = send_json(GEMINI_URL % model, payload, headers, 4)
                 text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"] if not p.get("thought"))
+            elif who == "groq":                     # GROQ_V1
+                if not os.getenv("GROQ_API_KEY"):
+                    continue
+                model = groq_model()
+                data = groq_send({"model": model, "max_tokens": 200, "temperature": 0, "response_format": {"type": "json_object"},
+                                  "messages": [{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": user}]}, 5)
+                text = data["choices"][0]["message"].get("content") or ""
             else:
                 if not os.getenv("OPENROUTER_API_KEY"):
                     continue
@@ -2140,7 +2218,7 @@ def get_provider_for_web(requested=None):
         return requested.lower()
 
     provider = os.getenv("BRAIN_PROVIDER", "council").lower()
-    return provider if provider in ("council", "openrouter") else "council"   # COUNCIL_V1: only these two brains
+    return provider if provider in ("council", "openrouter", "groq") else "council"   # GROQ_V1   # COUNCIL_V1: only these two brains
 
 
 # ============================================================================
@@ -2220,8 +2298,13 @@ def stream_tokens(provider, system, messages):
                 if d.get("delta"):
                     yield d["delta"]
         return
-    if provider in ("openrouter", "venice") or provider in FAST_OR_MODELS:
-        if provider != "venice":
+    if provider in ("openrouter", "venice", "groq") or provider in FAST_OR_MODELS:
+        if provider == "groq":                   # GROQ_V1
+            key = os.getenv("GROQ_API_KEY")
+            url, model = GROQ_URL, groq_model()
+            extra = {"reasoning_effort": "low"} if "gpt-oss" in model else {}
+            headers = {}
+        elif provider != "venice":
             key = os.getenv("OPENROUTER_API_KEY")
             url, model = OPENROUTER_URL, FAST_OR_MODELS.get(provider) or os.getenv("OPENROUTER_MODEL", "").strip() or OPENROUTER_MODELS[0]
             extra = {}
@@ -2234,7 +2317,7 @@ def stream_tokens(provider, system, messages):
         if not key:
             raise ValueError("%s isn't configured." % provider)
         headers.update({"Content-Type": "application/json", "Authorization": "Bearer " + key})
-        payload = dict({"model": model, "stream": True, "temperature": 0.9, "max_tokens": 4000,
+        payload = dict({"model": model, "stream": True, "temperature": 0.9, "max_tokens": 1500 if provider == "groq" else 4000,
                         "messages": [{"role": "system", "content": system}] + messages}, **extra)
         req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
         with urllib.request.urlopen(req, timeout=60) as res:
@@ -2402,6 +2485,8 @@ def stream_brain(user_text, provider, emit):
         order = [direct] if direct else ["council"]   # COUNCIL_STREAM_V1: Claude streams through AI Council Chat too
     else:
         order = [provider]                      # COUNCIL_V1: no Ollama
+    if "groq" not in order and os.getenv("GROQ_API_KEY"):
+        order.append("groq")                    # GROQ_V1: if Gemini fails (or its free limit is used up), Groq streams
     reminder = None
     for p in order:
         for attempt in range(2):
@@ -2543,6 +2628,15 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
             if payload.get("openrouter_model"):
                 data["openrouter_model"] = str(payload["openrouter_model"]).strip()
                 os.environ["OPENROUTER_MODEL"] = data["openrouter_model"]
+            if "groq_api_key" in payload:                # GROQ_V1
+                data["groq_api_key"] = clean_key(payload.get("groq_api_key"))
+                if data["groq_api_key"]:
+                    os.environ["GROQ_API_KEY"] = data["groq_api_key"]
+                else:
+                    os.environ.pop("GROQ_API_KEY", None)
+            if payload.get("groq_model"):
+                data["groq_model"] = str(payload["groq_model"]).strip()
+                os.environ["GROQ_MODEL"] = data["groq_model"]
             for k, env in LIVE_SETTING_ENV.items():     # GEMINI_LIVE_V1: live engine, live model, voice, think model
                 if payload.get(k):
                     data[k] = str(payload[k]).strip()
@@ -2551,7 +2645,7 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
                 if str(payload.get(k) or "").lower() in COUNCIL_MODES:
                     data[k] = str(payload[k]).lower()
                     os.environ[env] = data[k]
-            if payload.get("provider") in ("council", "openrouter"):   # COUNCIL_V1: only these two brains now
+            if payload.get("provider") in ("council", "openrouter", "groq"):   # GROQ_V1   # COUNCIL_V1: only these two brains now
                 data["provider"] = payload["provider"]
                 os.environ["BRAIN_PROVIDER"] = payload["provider"]
             save_settings(data)
@@ -2822,7 +2916,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Hugh Mann brain")
     parser.add_argument("--serve", action="store_true", help="Run the HTTP brain endpoint for the web app")
     parser.add_argument("--port", type=int, default=5005, help="Port for the brain web server")
-    parser.add_argument("--provider", choices=["council", "openrouter"], default=None, help="Model provider for the web endpoint")
+    parser.add_argument("--provider", choices=["council", "openrouter", "groq"], default=None, help="Model provider for the web endpoint")
     args = parser.parse_args()
 
     if args.serve:
