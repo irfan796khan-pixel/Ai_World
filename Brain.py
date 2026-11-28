@@ -793,7 +793,8 @@ def groq_send(payload, timeout=None):
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
         raise ValueError("Groq isn't configured. Add the Groq API key in the room (button API key).")
-    headers = {"Content-Type": "application/json", "Authorization": "Bearer " + api_key}
+    headers = {"Content-Type": "application/json", "Authorization": "Bearer " + api_key,
+               "User-Agent": "AI-World/1.0"}     # GROQ_UA_V1: Groq's Cloudflare blocks Python's default agent (error 1010)
     payload = dict(payload)
     if "gpt-oss" in payload.get("model", ""):
         payload.setdefault("reasoning_effort", "low")     # short thinking = faster answer
@@ -2303,7 +2304,7 @@ def stream_tokens(provider, system, messages):
             key = os.getenv("GROQ_API_KEY")
             url, model = GROQ_URL, groq_model()
             extra = {"reasoning_effort": "low"} if "gpt-oss" in model else {}
-            headers = {}
+            headers = {"User-Agent": "AI-World/1.0"}   # GROQ_UA_V1
         elif provider != "venice":
             key = os.getenv("OPENROUTER_API_KEY")
             url, model = OPENROUTER_URL, FAST_OR_MODELS.get(provider) or os.getenv("OPENROUTER_MODEL", "").strip() or OPENROUTER_MODELS[0]
