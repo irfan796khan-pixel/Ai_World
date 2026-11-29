@@ -474,7 +474,7 @@
     // NO_CUT_V1: tell the page the truth, so it does not start the next line (and cut this one) while she is still talking
     get speaking() { const V = gvCtx(); return !!(GV.cur || GV.srcs.length || (V && GV.playAt > V.ctx.currentTime)); },
     get pending() { return GV.queue.length > 0; },
-    speak(u) { if (!S().gemini_api_key) { if (window.__androidSpeak) window.__androidSpeak(u); else if (u.onend) u.onend({}); return; }
+    speak(u) { if (!S().gemini_api_key || S().phone_voice === 'android') { if (window.__androidSpeak) window.__androidSpeak(u); else if (u.onend) u.onend({}); return; }
       GV.queue.push({ u, gen: GV.gen, started: false }); gvNext(); },
     cancel() { GV.gen++; GV.queue = []; if (GV.cur) { clearTimeout(GV.cur.timer); GV.cur = null; try { GV.ws && GV.ws.close(); } catch (e) {} }   // a half-read line must not leak into the next one
        GV.srcs.forEach(x => { try { x.stop(); } catch (e) {} }); GV.srcs = []; GV.playAt = 0;
@@ -483,11 +483,49 @@
   // the browser's own speechSynthesis is read-only: put ours in its place this way
   Object.defineProperty(window, 'speechSynthesis', { value: GSS, configurable: true, writable: true });
   Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: function (text) { this.text = text; this.rate = 1; this.pitch = 1; }, configurable: true, writable: true });
+  // VOICE_MENU_V1 (29 Nov): the Voice button is a real menu: pick her Gemini voice, her speed, the phone's own voice, or off.
+  // Voice names and descriptions are Google's own list for the Live API (Leda = Youthful, Laomedeia = Upbeat ...).
+  const VOICE_INFO = { Leda: 'youthful', Laomedeia: 'upbeat', Sadachbia: 'lively', Zephyr: 'bright', Autonoe: 'bright', Aoede: 'breezy',
+    Kore: 'firm', Despina: 'smooth', Callirrhoe: 'easy-going', Achird: 'friendly', Puck: 'upbeat, male', Fenrir: 'excitable, male' };
+  const SPEEDS = [[1, 'normal'], [1.15, 'fast'], [1.3, 'faster']];
+  function voiceMenu(v) {
+    const s = S(), cur = s.live_voice || 'Leda', sp = (window.AIWorld && window.AIWorld.voiceSpeed) || 1;
+    const spName = (SPEEDS.find(x => Math.abs(x[0] - sp) < 0.01) || [sp, sp + 'x'])[1];
+    const off = v.value === 'off', android = s.phone_voice === 'android';
+    v.innerHTML = '';
+    const add = (parent, value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; parent.appendChild(o); return o; };
+    add(v, 'browser', off ? 'Voice: Off' : android ? 'Voice: Phone' : 'Voice: ' + cur + (spName === 'normal' ? '' : ' (' + spName + ')')).hidden = true;
+    const g1 = document.createElement('optgroup'); g1.label = 'Her voice (Gemini)'; v.appendChild(g1);
+    for (const n of Object.keys(VOICE_INFO)) add(g1, 'gv:' + n, (n === cur && !android ? '✓ ' : '') + n + ' - ' + VOICE_INFO[n]);
+    const g2 = document.createElement('optgroup'); g2.label = 'Speed'; v.appendChild(g2);
+    for (const [x, name] of SPEEDS) add(g2, 'sp:' + x, (Math.abs(x - sp) < 0.01 ? '✓ ' : '') + name[0].toUpperCase() + name.slice(1) + ' (' + x + 'x)');
+    const g3 = document.createElement('optgroup'); g3.label = 'Other'; v.appendChild(g3);
+    add(g3, 'pv:android', (android ? '✓ ' : '') + 'Phone voice (Android)');
+    add(g3, 'off', (off ? '✓ ' : '') + 'Voice off');
+    v.value = off ? 'off' : 'browser';
+  }
+  function gvReset() { GSS.cancel(); try { GV.ws && GV.ws.close(); } catch (e) {} GV.ws = null; GV.ready = null; }   // next line connects with the new voice
+  document.addEventListener('change', (e) => {
+    const v = e.target; if (!v || v.id !== 'voicesel') return;
+    const val = v.value, s = S();
+    if (val === 'browser') return;
+    if (val === 'off') { setTimeout(() => voiceMenu(v), 0); return; }                // the page turns the voice off itself
+    e.stopImmediatePropagation();
+    let test = '';
+    if (val.startsWith('gv:')) { s.live_voice = val.slice(3); s.phone_voice = 'gemini'; save(s); gvReset(); test = 'Hi, I am ' + s.live_voice + '. This is how I sound.'; }
+    else if (val.startsWith('sp:')) { window.AIWorld.voiceSpeed = +val.slice(3); test = 'This is my new speed.'; }
+    else if (val === 'pv:android') { s.phone_voice = 'android'; save(s); gvReset(); test = 'This is the phone voice.'; }
+    v.value = 'browser';
+    if (typeof VS !== 'undefined' && VS.mode === 'off') { VS.mode = 'browser'; try { localStorage.setItem('aiworld_voice_mode', 'browser'); } catch (x) {} }
+    voiceMenu(v);
+    try { if (window.AIWorld.geminiLive && window.AIWorld.geminiLive.isOn()) window.dispatchEvent(new CustomEvent('aiworld-note', { detail: 'New voice: turn Live chat off and on to use it there.' })); } catch (x) {}
+    if (test && typeof sayMain === 'function') { try { stopVoices(); } catch (x) {} sayMain(test); }
+  }, true);
   document.addEventListener('DOMContentLoaded', () => {
     const st = document.createElement('style'); st.textContent = '#ak_cchip{display:none!important}'; document.head.appendChild(st);   // no AI Council on the phone
     setTimeout(() => {                                       // phone: her voice = Gemini Live (Live chat) + phone voice for everything else
       const v = document.getElementById('voicesel');
-      if (v) { [...v.options].forEach(o => { if (!['browser', 'off'].includes(o.value)) o.remove(); }); v.value = 'browser'; v.options[0].textContent = 'Voice: Gemini (Leda)'; v.dispatchEvent(new Event('change')); }
+      if (v) { [...v.options].forEach(o => { if (!['browser', 'off'].includes(o.value)) o.remove(); }); v.value = 'browser'; v.dispatchEvent(new Event('change')); voiceMenu(v); }
       const s = S(); if (!s.gemini_api_key && !s.groq_api_key) { const b = document.getElementById('apikeybtn'); if (b) b.click(); }   // first start: open the key box
     }, 1500);
   });
