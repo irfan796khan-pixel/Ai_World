@@ -180,7 +180,9 @@
     // 1. everyone starts at once
     const opener = s.groq_api_key ? groq(sh.system + '\n\nRIGHT NOW write ONLY the first 3 parts: the opening hook, the first roast, and the start of the story. The rest of the show is written by someone else.', user, true, 900).catch(e => { say('show opening failed: ' + e.message); return ''; }) : Promise.resolve('');
     const racers = [];
-    if (s.vercel_api_key) racers.push(racer('Grok', (ctl) => grokStream(sh.system, restUser, ctl)));
+    const grokOff = (() => { try { return localStorage.getItem('aiworld_grok_off') === new Date().toISOString().slice(0, 10); } catch (e) { return false; } })();
+    if (s.vercel_api_key && !grokOff) { const g = racer('Grok', (ctl) => grokStream(sh.system, restUser, ctl)); racers.push(g);
+      g.first.catch(e => { if (/Vercel 40[1-3]/.test(e.message)) try { localStorage.setItem('aiworld_grok_off', new Date().toISOString().slice(0, 10)); } catch (x) {} }); }   // Vercel said no: skip Grok for today
     if (gems.length) { const m = gems.shift(); racers.push(racer(m, (ctl) => geminiStream(m, sh.system, restUser, ctl).catch(e => { if (e.code === 429) so.used(m); throw e; }))); }
     // 2. the opening is said first
     try { (pick(await opener).lines || []).slice(0, 3).forEach(out); } catch (e) {}
@@ -240,7 +242,7 @@
           const key = k.replace(/^(gemini|groq|vercel|openrouter)_api_key$/, '$1_api_key');
           n[key] = typeof v === 'string' ? v.trim() : v;
         }
-        save(n);
+        save(n); if (body.vercel_api_key) try { localStorage.removeItem('aiworld_grok_off'); } catch (e) {}
       }
       await promptsReady; const t = S();
       return J({ provider: t.provider, council_ready: false, gemini_key: t.gemini_api_key, groq_key: t.groq_api_key, groq_model: t.groq_model, groq_models: P.groq_models,

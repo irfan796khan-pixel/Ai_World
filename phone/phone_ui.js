@@ -53,7 +53,7 @@
 
   /* small note when a brain fails and the next one takes over */
   .pui-toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 54px); transform: translate(-50%, -140px); z-index: 10002; max-width: 80vw;
-    padding: 9px 14px; border-radius: 999px; font-size: 13px; color: var(--ink); transition: transform .3s cubic-bezier(.32,.72,0,1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    padding: 9px 14px; border-radius: 999px; font-size: 13px; color: var(--ink); transition: transform .3s cubic-bezier(.32,.72,0,1); white-space: normal; border-radius: 18px !important; max-height: 5.4em; overflow: hidden; text-align: center; }
   .pui-toast.show { transform: translate(-50%, 0); }
   `;
   const ICON_SEND = '<svg viewBox="0 0 24 24"><path d="M12 4l7 7-1.4 1.4L13 7.8V20h-2V7.8l-4.6 4.6L5 11z"/></svg>';
@@ -110,7 +110,7 @@
 
     // brain notes
     const toast = document.createElement('div'); toast.className = 'pui-toast pui-glass'; document.body.appendChild(toast);
-    let tt; window.addEventListener('aiworld-note', (e) => { toast.textContent = String(e.detail || '').replace(/failed:/, 'failed, switching:'); toast.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove('show'), 3500); });
+    let tt; window.addEventListener('aiworld-note', (e) => { toast.textContent = String(e.detail || '').replace(/failed:/, 'failed, switching:'); toast.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove('show'), /403|401|402/.test(toast.textContent) ? 9000 : 3500); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(build, 0)); else build();
   window.addEventListener('load', build);
