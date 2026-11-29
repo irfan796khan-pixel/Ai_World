@@ -4577,7 +4577,8 @@ window.addEventListener('resize', () => {
     const j = await r.json();
     if (!r.ok || !j.token) throw new Error(j.error || 'no live token');
     const url = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.' + (j.api_version || 'v1beta')
-      + '.GenerativeService.BidiGenerateContentConstrained?access_token=' + encodeURIComponent(j.token);
+      + (j.key ? '.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(j.key)          // PHONE_APP_V1: the phone app uses the key itself
+               : '.GenerativeService.BidiGenerateContentConstrained?access_token=' + encodeURIComponent(j.token));
     const ws = new WebSocket(url); GL.ws = ws; GL.ready = false;
     const setup = { model: 'models/' + j.model,
       generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: j.voice } } } },

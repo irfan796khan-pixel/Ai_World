@@ -9,3 +9,7 @@ brain_settings.json
 brain_settings.json.tmp
 voice_env/
 her_voice/
+android/app/src/main/assets/www/
+android/.gradle/
+android/build/
+android/app/build/

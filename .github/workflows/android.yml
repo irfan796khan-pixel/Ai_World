@@ -1,0 +1,39 @@
+# PHONE_APP_V1: builds the AI World Android app (APK) and puts it on the "phone-latest" release.
+name: Build phone app
+on:
+  push:
+    branches: [main]
+    paths: ['Girl_Room.html', 'Brain.py', 'her_story.txt', 'phone/**', 'android/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['Girl_Room.html', 'Brain.py', 'her_story.txt', 'phone/**', 'android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Phone brain prompts + app files
+        run: |
+          python tools/export_phone_prompts.py
+          python phone/build_www.py
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - name: Build APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon
+      - name: Name it
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk AIWorld.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: AIWorld-apk, path: AIWorld.apk }
+      - name: Publish to the phone-latest release
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release delete phone-latest --yes --cleanup-tag || true
+          gh release create phone-latest AIWorld.apk --title "AI World phone app" --notes "Install AIWorld.apk on your Android phone. Open it, paste your keys in the API key box, then talk to her." --target "${GITHUB_SHA}"
