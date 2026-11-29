@@ -1581,7 +1581,15 @@ function voiceChunks(text) {                  // sentences, joined up to about 1
 }
 function browserLine(text) {                  // one chunk; resolves when it is spoken
   return new Promise(done => {
-    const guard = setTimeout(() => done(), 4000 + text.length * 120);   // some browsers never fire onend
+    // NO_CUT_V1 (29 Nov): the old timer (4 s + 0.12 s a letter) ran out while the Gemini voice was still loading or talking
+    // (Gemini needs network time and talks slower). Then the next sentence started, and starting a line calls
+    // speechSynthesis.cancel(), which stopped her mid-sentence and threw away the lines waiting. Now the timer
+    // keeps waiting while the voice says it is still busy (up to 60 s), and only then gives up.
+    const t0 = Date.now(), minMs = 4000 + text.length * 120;
+    let guard = 0;
+    const check = () => { const busy = speechSynthesis.speaking || speechSynthesis.pending;
+      if (busy && Date.now() - t0 < 60000) guard = setTimeout(check, 500); else done(); };
+    guard = setTimeout(check, minMs);   // some browsers never fire onend
     const u = new SpeechSynthesisUtterance(text); u.rate = 1.0; u.pitch = 1.0;    // grown-up voice: normal speed and pitch
     const voices = speechSynthesis.getVoices(); const fem = voices.find(v => /female|zira|aria|jenny|samantha|google uk english female/i.test(v.name)) || voices.find(v => /^en/i.test(v.lang));
     if (fem) u.voice = fem;
@@ -1679,6 +1687,12 @@ if (voiceSel) voiceSel.addEventListener('change', () => {
 });
 voiceBtnText();
 window.AIWorld.voice = VS;
+// VOICE_SPEED_V1: AIWorld.voiceSpeed = 1.15 (0.8 to 1.5) plays the Gemini voice faster; AIWorld.voicePace = 'normal' turns off the "talk fast" ask
+(function () { let sp = 1, pace = 'fast';
+  try { const v = parseFloat(localStorage.getItem('aiworld_voice_speed')); if (v >= 0.8 && v <= 1.5) sp = v; pace = localStorage.getItem('aiworld_voice_pace') || 'fast'; } catch (e) {}
+  Object.defineProperty(window.AIWorld, 'voiceSpeed', { get: () => sp, set: (v) => { sp = Math.min(1.5, Math.max(0.8, +v || 1)); try { localStorage.setItem('aiworld_voice_speed', String(sp)); } catch (e) {} }, configurable: true });
+  Object.defineProperty(window.AIWorld, 'voicePace', { get: () => pace, set: (v) => { pace = v === 'normal' ? 'normal' : 'fast'; try { localStorage.setItem('aiworld_voice_pace', pace); } catch (e) {} }, configurable: true });
+})();
 
 // ---- Roast button: she performs roast_script.json line by line (voice, subtitles, moves). Edit the json to change the show.
 //   each line: { "action": "idle" | "wave" | "talk" | "walk" | "walk_to_bed" | "sit" | "cross" | "thumbs" | "point_camera", "text": "...", "mood": "amused" (optional), "pause": 0.6 (optional) }
@@ -2135,7 +2149,7 @@ function gestureTick(t, dt) {
 //   No VoiceStudio? It falls back to the browser's own speech recognition (Chrome / Edge).
 //   While she talks the mic is ignored (so she does not hear herself), unless AIWorld.live.bargeIn = true.
 const LIVE = { on: false, mode: null, vad: null, rec: null, busy: false, quietUntil: 0, bargeIn: true, lang: 'en', parts: [], joinTimer: 0,
-  wait: (() => { try { const v = parseFloat(localStorage.getItem('aiworld_live_wait')); return v >= 0.3 && v <= 6 ? v : 4; } catch (e) { return 4; } })(),   // WAIT_FOR_ME_V1   // LISTEN_WHILE_TALK_V1: she keeps listening while she talks
+  wait: (() => { try { const v = parseFloat(localStorage.getItem('aiworld_live_wait2')); return v >= 0.3 && v <= 6 ? v : 1.2; } catch (e) { return 1.2; } })(),   // SMART_WAIT_V1: 1.2 s, was 4 s   // WAIT_FOR_ME_V1   // LISTEN_WHILE_TALK_V1: she keeps listening while she talks
   sttUrl: 'v1/audio/transcriptions', model: 'whisper-1', heard: [] };
 const liveEl = document.getElementById('live');
 const sheTalks = () => FX.talking || TALK.main > 0 || TALK.show || (window.speechSynthesis && speechSynthesis.speaking);
@@ -2283,10 +2297,15 @@ function liveSaid(text) {                     // one thing you said: show it, th
 // only LIVE.wait seconds of silence does (default 4 s, Imran's choice; people answer each other after about 0.1-0.3 s, but mid-sentence
 // thinking pauses are longer). Pieces the speech-to-text sends during your pauses are joined into one message.
 // Change it in the console: AIWorld.live.wait = 1.5  (seconds; kept in this browser; restart Live chat for the mic detector)
+const UNFINISHED = /(\b(and|or|but|so|because|cause|if|then|the|a|an|to|of|for|with|my|your|is|are|was|like|um+|uh+|er+|hmm+|i|i'm|we|you|that|which|when|what)|,)\s*$/i;
 function joinHeard(text) {
   LIVE.parts.push(text);
   clearTimeout(LIVE.joinTimer);
-  const ms = Math.max(0, LIVE.wait * 1000 - (LIVE.mode === 'vad' ? Math.min(LIVE.wait, 0.8) * 1000 : 400));   // TURN_JUDGE_V1: the mic detector cuts a piece after 0.8 s; the rest of your wait is here
+  // SMART_WAIT_V1 (29 Nov): short wait (1.2 s) when your sentence sounds finished; a longer one (up to 3 s) only when it
+  // sounds cut off ("and", "so", "because", "um", "the"...). Same idea as the "semantic" end-of-turn detectors in voice apps.
+  const all = LIVE.parts.join(' ').trim(), unfinished = UNFINISHED.test(all);
+  const want = unfinished ? Math.max(LIVE.wait, 3) : LIVE.wait;
+  const ms = Math.max(0, want * 1000 - (LIVE.mode === 'vad' ? Math.min(LIVE.wait, 0.8) * 1000 : 400));   // TURN_JUDGE_V1: the mic detector cuts a piece after 0.8 s; the rest of your wait is here
   if (!ms) return sendHeard();
   liveText('Listening…');
   LIVE.joinTimer = setTimeout(sendHeard, ms);
@@ -2310,7 +2329,7 @@ async function startVad() {                   // best way: Silero VAD + VoiceStu
     getStream: echoMic, resumeStream: echoMic,               // ECHO_LOOP_V1: our mic with the strongest echo removal
     onnxWASMBasePath: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/',
     baseAssetPath: 'https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.29/dist/',
-    onSpeechRealStart: () => { if (canHear()) liveText('Listening…'); if (LIVE.joinTimer && LIVE.parts.length) { clearTimeout(LIVE.joinTimer); LIVE.joinTimer = setTimeout(sendHeard, Math.max(0, LIVE.wait * 1000 - 800)); } },   // still talking: keep waiting   // LISTEN_WHILE_TALK_V1: she is not cut on any sound (it may be her own echo); she stops when your words come in and are not hers
+    onSpeechRealStart: () => { if (canHear()) liveText('Listening…'); if (LIVE.joinTimer && LIVE.parts.length) { clearTimeout(LIVE.joinTimer); LIVE.joinTimer = setTimeout(sendHeard, Math.max(0, (UNFINISHED.test(LIVE.parts.join(' ')) ? Math.max(LIVE.wait, 3) : LIVE.wait) * 1000 - 800)); } },   // still talking: keep waiting   // LISTEN_WHILE_TALK_V1: she is not cut on any sound (it may be her own echo); she stops when your words come in and are not hers
     onVADMisfire: () => liveIdle(),
     onSpeechEnd: async (audio) => {
       if (!canHear() && !(LIVE.bargeIn && LIVE.on)) { liveIdle(); return; }   // started while she talked: her own voice, skip
@@ -2335,7 +2354,7 @@ function startBrowserRec() {                  // backup: Chrome / Edge built-in 
     for (let i = ev.resultIndex; i < ev.results.length; i++) {
       const res = ev.results[i];
       if (!res.isFinal && sheTalks() && STOPWORDS.test(res[0].transcript) && STOPWORDS.test(stripHer(res[0].transcript))) { console.log('live: you said stop (fast):', res[0].transcript); stopVoices(); }   // STOP_WORDS_V1
-      if (!res.isFinal) { if (canHear()) liveText('Listening…'); if (LIVE.joinTimer && LIVE.parts.length) { clearTimeout(LIVE.joinTimer); LIVE.joinTimer = setTimeout(sendHeard, Math.max(0, LIVE.wait * 1000 - 400)); } continue; }   // still talking: keep waiting
+      if (!res.isFinal) { if (canHear()) liveText('Listening…'); if (LIVE.joinTimer && LIVE.parts.length) { clearTimeout(LIVE.joinTimer); LIVE.joinTimer = setTimeout(sendHeard, Math.max(0, (UNFINISHED.test(LIVE.parts.join(' ')) ? Math.max(LIVE.wait, 3) : LIVE.wait) * 1000 - 400)); } continue; }   // still talking: keep waiting
       if (canHear()) liveSaid(res[0].transcript); else liveIdle();
     }
   };
@@ -2363,7 +2382,7 @@ function liveOff() { LIVE.on = false; LIVE.busy = false; stopVad(); stopBrowserR
 if (liveEl) liveEl.addEventListener('click', () => { if (LIVE.on) liveOff(); else liveOn(); });
 window.AIWorld.live = { start: liveOn, stop: liveOff, isOn: () => LIVE.on, mode: () => LIVE.mode, heard: () => LIVE.heard.slice(),
   get bargeIn() { return LIVE.bargeIn; }, set bargeIn(v) { LIVE.bargeIn = !!v; },
-  get wait() { return LIVE.wait; }, set wait(v) { v = Math.min(6, Math.max(0.3, +v || 4)); LIVE.wait = v; try { localStorage.setItem('aiworld_live_wait', String(v)); } catch (e) {} },
+  get wait() { return LIVE.wait; }, set wait(v) { v = Math.min(6, Math.max(0.3, +v || 1.2)); LIVE.wait = v; try { localStorage.setItem('aiworld_live_wait2', String(v)); } catch (e) {} },
   get lang() { return LIVE.lang; }, set lang(v) { LIVE.lang = String(v || 'en'); },
   get model() { return LIVE.model; }, set model(v) { LIVE.model = String(v); },
   said: liveSaid };
@@ -4439,6 +4458,8 @@ window.addEventListener('resize', () => {
   const liveBtn = document.getElementById('live');
   const status = (s) => { if (liveBtn) { liveBtn.textContent = s; liveBtn.classList.toggle('rec', GL.on); } };
   const herTalking = () => GL.nodes.length > 0;
+  // VOICE_SPEED_V1: the Gemini Live API has no speed setting, so the pace is asked for in words
+  const PACE = () => ((window.AIWorld && window.AIWorld.voicePace) === 'normal' ? '' : ' Talk fast, at a brisk, energetic pace, with only short pauses.');
 
   // ---- which engine? asked from Brain.py settings (default: Gemini Live when a Gemini key is saved)
   async function engine() {
@@ -4453,6 +4474,8 @@ window.addEventListener('resize', () => {
   // LIVE_VOICE_FIX_V1 (28 Nov): unb64 was deleted by mistake in "One ear" (dad74b3), so every audio piece from Gemini Live
   // threw "unb64 is not defined": captions showed but her voice never played. Put back.
   const unb64 = (str) => { const s = atob(str), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
+  // VOICE_SPEED_V1: AIWorld.voiceSpeed = 1.15 plays her Gemini voice faster (1.0 = normal, kept in this browser).
+  // Note: playing faster also makes the voice a little higher.
   function playPcm(buf, rate) {
     if (GL.muteOld && performance.now() < GL.muteOldUntil) return;   // the rest of an answer you cut off: never play it
     GL.muteOld = false;
@@ -4460,7 +4483,8 @@ window.addEventListener('resize', () => {
     for (let i = 0; i < i16.length; i++) f[i] = i16[i] / 32768;
     const ab = ctx.createBuffer(1, f.length, rate); ab.copyToChannel(f, 0);
     const s = ctx.createBufferSource(); s.buffer = ab; s.connect(VOICE.analyser);
-    const at = Math.max(ctx.currentTime + 0.03, GL.playAt); s.start(at); GL.playAt = at + ab.duration;
+    const sp = (window.AIWorld && window.AIWorld.voiceSpeed) || 1; s.playbackRate.value = sp;
+    const at = Math.max(ctx.currentTime + 0.03, GL.playAt); s.start(at); GL.playAt = at + ab.duration / sp;
     GL.nodes.push(s); VOICE.src = s; FX.talking = true; GL.lastAudioAt = performance.now();
     s.onended = () => {
       GL.nodes = GL.nodes.filter(n => n !== s);
@@ -4606,10 +4630,10 @@ window.addEventListener('resize', () => {
     const ws = new WebSocket(url); GL.ws = ws; GL.ready = false;
     const setup = { model: 'models/' + j.model,
       generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: j.voice } } } },
-      systemInstruction: { parts: [{ text: j.system }] }, tools: tools(j.actions || [], GL.plain),
+      systemInstruction: { parts: [{ text: j.system + PACE() }] }, tools: tools(j.actions || [], GL.plain),
       outputAudioTranscription: {}, sessionResumption: GL.handle ? { handle: GL.handle } : {} };
     if (!GL.plain) { setup.contextWindowCompression = { slidingWindow: {} };
-      setup.realtimeInputConfig = { automaticActivityDetection: { silenceDurationMs: Math.round(((typeof LIVE !== 'undefined' && LIVE.wait) || 4) * 1000) } };   // WAIT_FOR_ME_V1: Gemini waits for you to finish too
+      setup.realtimeInputConfig = { automaticActivityDetection: { silenceDurationMs: Math.round(Math.min(2, (typeof LIVE !== 'undefined' && LIVE.wait) || 1.2) * 1000) } };   // SMART_WAIT_V1   // WAIT_FOR_ME_V1: Gemini waits for you to finish too
     }
     ws.onopen = () => ws.send(JSON.stringify({ setup }));
     ws.onmessage = onMessage;
