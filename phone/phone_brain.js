@@ -24,6 +24,28 @@
   const say = (msg) => { console.log('[phone brain] ' + msg); if (/fail|show brain/.test(msg)) try { window.dispatchEvent(new CustomEvent('aiworld-note', { detail: msg })); } catch (e) {} };
 
   // ---------------------------------------------------------------- the AI services
+  // NATIVE_NET_V1: Grok (Vercel) and Groq go through Android (no CORS), so their real error text reaches us
+  const NET = {}; let netN = 0;
+  window.__netEvent = (id, kind, a, b) => { const n = NET[id]; if (n && n[kind]) n[kind](a, b); };
+  function nativeFetch(url, init) {
+    init = init || {};
+    return new Promise((ok, bad) => {
+      const id = 'n' + (++netN), enc = new TextEncoder(); let ctl, gotStatus = false;
+      const stream = new ReadableStream({ start(c) { ctl = c; } });
+      const fail = (m) => { delete NET[id]; const e = new Error(m); try { ctl.error(e); } catch (x) {} if (!gotStatus) bad(e); };
+      NET[id] = {
+        status: (code, ct) => { gotStatus = true; ok(new Response(stream, { status: code, headers: { 'Content-Type': ct || 'application/json' } })); },
+        chunk: (t) => { try { ctl.enqueue(enc.encode(t)); } catch (x) {} },
+        end: () => { delete NET[id]; try { ctl.close(); } catch (x) {} if (!gotStatus) bad(new Error('no answer')); },
+        error: (m) => fail(m || 'network error'),
+      };
+      const sig = init.signal;
+      if (sig) { if (sig.aborted) return fail('signal is aborted'); sig.addEventListener('abort', () => { try { window.AndroidNet.cancel(id); } catch (x) {} fail('signal is aborted'); }); }
+      const h = {}; try { new Headers(init.headers || {}).forEach((v, k) => { h[k] = v; }); } catch (x) {}
+      window.AndroidNet.start(id, url, init.method || 'GET', JSON.stringify(h), typeof init.body === 'string' ? init.body : '');
+    });
+  }
+  const apiFetch = (url, init) => (window.AndroidNet && /^https:\/\/(ai-gateway\.vercel\.sh|api\.groq\.com)\//.test(url)) ? nativeFetch(url, init) : realFetch(url, init);
   async function gemini(model, system, user, json, maxTok) {
     const k = S().gemini_api_key; if (!k) throw new Error('no Gemini key');
     const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }],
@@ -36,8 +58,8 @@
   async function openai(url, key, model, system, user, json, maxTok, extra) {
     const body = Object.assign({ model, temperature: 0.9, max_tokens: maxTok || 1500,
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }, json ? { response_format: { type: 'json_object' } } : {}, extra || {});
-    const r = await realFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
-    if (!r.ok) { const e = new Error(url.split('/')[2] + ' ' + r.status); e.code = r.status; throw e; }
+    const r = await apiFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
+    if (!r.ok) { let t = ''; try { t = (await r.text()).replace(/\s+/g, ' ').slice(0, 90); } catch (x) {} const e = new Error(url.split('/')[2] + ' ' + r.status + ' ' + t); e.code = r.status; throw e; }
     const d = await r.json(); return (d.choices[0].message.content || '');
   }
   const groq = (system, user, json, maxTok) => { const s = S(); if (!s.groq_api_key) throw new Error('no Groq key');
@@ -122,7 +144,7 @@
     const s = S();
     const go = (think) => realFetch(G + m + ':streamGenerateContent?alt=sse', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': s.gemini_api_key },
       body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }],
-        generationConfig: Object.assign({ temperature: 1.0, responseMimeType: 'application/json', maxOutputTokens: 16000 }, think ? { thinkingConfig: { thinkingLevel: 'low' } } : {}) }) });
+        generationConfig: Object.assign({ temperature: 1.0, responseMimeType: 'application/json', maxOutputTokens: 16000 }, think ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {}) }) });
     return (async () => {
       let r = await go(/^gemini-(3|4)/.test(m) && !/lite/.test(m));
       if (r.status === 400) r = await go(false);                      // this model does not take the thinking setting
@@ -134,7 +156,7 @@
   function grokStream(system, user, ctl) {
     const s = S(), saved = String(s.vercel_model || ''), model = /non-reasoning/.test(saved) ? saved : SHOW_GROK;
     return (async () => {
-      const r = await realFetch('https://ai-gateway.vercel.sh/v1/chat/completions', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.vercel_api_key },
+      const r = await apiFetch('https://ai-gateway.vercel.sh/v1/chat/completions', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.vercel_api_key },
         body: JSON.stringify({ model, stream: true, temperature: 1.0, max_tokens: 8000, messages: [{ role: 'system', content: system + '\n\nReturn ONLY the JSON object.' }, { role: 'user', content: user }] }) });
       if (!r.ok) { let t = ''; try { t = (await r.text()).slice(0, 80); } catch (e) {} throw new Error('Vercel ' + r.status + ' ' + t); }
       return partsFrom(sseText(r, 'openai'));
@@ -144,8 +166,9 @@
     const ctl = new AbortController(), kill = setTimeout(() => ctl.abort(), 60000);
     const it = open(ctl).then(g => { clearTimeout(kill); return guarded(g, ctl, 60000, 25000)[Symbol.asyncIterator](); });
     const first = it.then(i => i.next()).then(r => { if (r.done) throw new Error('wrote nothing'); return r.value; });
-    first.catch(e => say(name + ' failed: ' + e.message));
-    return { name, ctl, it, first };
+    const me = { name, ctl, it, first, lost: false };
+    first.catch(e => { if (!me.lost) say(name + ' failed: ' + e.message); });
+    return me;
   }
   async function writeShow(ask, emit) {
     await promptsReady;
@@ -165,8 +188,19 @@
     // 3. the race: first brain with a real part wins
     let win = null, firstPart = null;
     if (racers.length) {
-      try { firstPart = await Promise.any(racers.map(r => r.first.then(v => { if (!win) win = r; return v; }))); } catch (e) {}
-      for (const r of racers) if (r !== win) try { r.ctl.abort(); } catch (e) {}
+      const late = gems.find(m => /lite/.test(m));
+      if (late) {                                          // nobody has a line after 20 s: the fast Flash-Lite joins the race
+        const lateP = new Promise((ok, no) => setTimeout(() => {
+          if (win) return no(new Error('not needed'));
+          gems.splice(gems.indexOf(late), 1); const r = racer(late, (ctl) => geminiStream(late, sh.system, restUser, ctl)); racers.push(r);
+          r.first.then(v => { if (!win) win = r; ok(v); }, no);
+        }, 20000));
+        lateP.catch(() => {});
+        try { firstPart = await Promise.any(racers.map(r => r.first.then(v => { if (!win) win = r; return v; })).concat([lateP])); } catch (e) {}
+      } else {
+        try { firstPart = await Promise.any(racers.map(r => r.first.then(v => { if (!win) win = r; return v; }))); } catch (e) {}
+      }
+      for (const r of racers) if (r !== win) { r.lost = true; try { r.ctl.abort(); } catch (e) {} }
       if (win) {
         say('show brain: ' + win.name);
         out(firstPart);

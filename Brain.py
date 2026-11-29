@@ -2268,8 +2268,6 @@ def make_show(source_text, provider, ask="", shelf=None, prompt_only=False):
               "Use specific details from the facts for the jokes (exact bugs, tools, names), callbacks to earlier jokes, "
               "exaggeration, fake-serious moments, rule of three, and a surprising last line in each section. "
               "Never explain a joke. Avoid generic AI jokes."
-              "\n\nSIMPLE ENGLISH (Imran): talk like a normal funny person, not a fancy writer. Short sentences, everyday words "
-              "a 12 year old knows. No big or fancy words, no poetry."
               "\n\nYOUR TV (MOSTLY_VISUAL_V1): almost every part puts a PICTURE on the TV, to show what you are talking about. "
               "Mostly drawings, diagrams, simple graphs and real photos. Text slides at most once or twice in the whole show. Give a part a \"tv\" field, one of:"
               "\n  {\"slide\": {\"title\": \"short title\", \"points\": [\"2 to 4 short points\"]}}"
