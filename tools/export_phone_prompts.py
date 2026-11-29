@@ -16,7 +16,7 @@ out = {
     "live_system": B.LIVE_RULES and (B.PERSONALITY.split("EMOTIONS:")[0].strip() + "\n" + B.LIVE_RULES),
     "judge": B.JUDGE_SYSTEM,
     "think": B.THINK_SYSTEM,
-    "draw": B.DRAW_SYSTEM, "svg_tags": list(B.SVG_TAGS),
+    "draw": B.DRAW_SYSTEM, "svg_tags": list(B.SVG_TAGS), "sculpt": B.SCULPT_SYSTEM, "sculpt_shapes": list(B.SCULPT_SHAPES),
     "shows": shows,
     "emotions": B.EMOTIONS, "animations": B.ANIMATIONS, "room_actions": B.ROOM_ACTIONS,
     "live_models": B.LIVE_MODELS, "live_voices": B.LIVE_VOICES, "groq_models": B.GROQ_MODELS,

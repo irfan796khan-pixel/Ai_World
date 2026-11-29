@@ -2255,10 +2255,11 @@ def make_show(source_text, provider, ask="", shelf=None, prompt_only=False):
               "skip some, zoom in on others. Split it into parts that are easy to say out loud, "
               "and finish with a punchline and a goodbye. Roast the team and the audience along the way, but keep it fun, not mean."
               # LONG_SHOW_V1 (Imran, 28 Nov: "very short... more lengthy, smarter, funny")
-              "\n\nLENGTH: if the request does not say how long, make it a FULL, DETAILED show of about 6 to 8 minutes: 28 to 36 parts, "
-              "each part 2 to 4 spoken sentences. Go into detail: tell each step of how you were built, what broke, how it was fixed. "
-              "If the request says short, follow the request."
-              "\n\nFAVORITE MOMENTS: the facts have a list called FAVORITE MOMENTS. Put EVERY one of them in, each with its TV picture "
+              # SHOW_LENGTH_V2 (Imran, 29 Nov: "keep only the good part, decent time, not lengthy by force")
+              "\n\nLENGTH: if the request does not say how long, about 3 minutes: 12 to 16 parts, each part 1 to 3 short spoken sentences. "
+              "Keep ONLY the best bits: the strongest story moments and the best jokes. No filler, no repeating, no padding to make it longer. "
+              "If the request asks for long or short, follow the request."
+              "\n\nFAVORITE MOMENTS: the facts have a list called FAVORITE MOMENTS. Always put in the three guys moment; add other favorite moments only if they are among the best bits. Each one gets its TV picture "
               "(a \"draw\" for the three guys: two guys standing proud and the third one sneaking out the side) and a strong punchline."
               "\n\nMAKE IT SMART: build a real story arc: a hook, then how you were built step by step (the real tools, the real problems "
               "and how the team fixed them), a twist or a dramatic low point, a comeback, and a big finale. Explain at least two real "

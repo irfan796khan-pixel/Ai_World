@@ -155,12 +155,12 @@
     const restUser = user + '\n\nSOMEONE ELSE ALREADY DID THE OPENING (the hello, the hook and the first roast). Start straight with the story and the main part. Do NOT greet, do NOT introduce yourself again.';
     const so = showOrder(), gems = s.gemini_api_key ? so.order.slice() : [];
     // 1. everyone starts at once
-    const opener = s.groq_api_key ? groq(sh.system + '\n\nRIGHT NOW write ONLY the first 4 parts: the opening hook, the first roast, and the start of the story. The rest of the show is written by someone else.', user, true, 900).catch(e => { say('show opening failed: ' + e.message); return ''; }) : Promise.resolve('');
+    const opener = s.groq_api_key ? groq(sh.system + '\n\nRIGHT NOW write ONLY the first 3 parts: the opening hook, the first roast, and the start of the story. The rest of the show is written by someone else.', user, true, 900).catch(e => { say('show opening failed: ' + e.message); return ''; }) : Promise.resolve('');
     const racers = [];
     if (s.vercel_api_key) racers.push(racer('Grok', (ctl) => grokStream(sh.system, restUser, ctl)));
     if (gems.length) { const m = gems.shift(); racers.push(racer(m, (ctl) => geminiStream(m, sh.system, restUser, ctl).catch(e => { if (e.code === 429) so.used(m); throw e; }))); }
     // 2. the opening is said first
-    try { (pick(await opener).lines || []).slice(0, 4).forEach(out); } catch (e) {}
+    try { (pick(await opener).lines || []).slice(0, 3).forEach(out); } catch (e) {}
     const n0 = sent.length;
     // 3. the race: first brain with a real part wins
     let win = null, firstPart = null;
@@ -176,11 +176,11 @@
     }
     // 4. winner stopped early or nobody won: the next free Gemini models, one at a time, then Groq
     const cont = () => user + '\n\nTHE SHOW ALREADY STARTED. You already said: ' + sent.map(p => p.text).join(' | ') + '\nCONTINUE from there, do not greet again, do not repeat.';
-    while (sent.length - n0 < 8 && gems.length) {
+    while (sent.length - n0 < 4 && gems.length) {
       const m = gems.shift(), r = racer(m, (ctl) => geminiStream(m, sh.system, cont(), ctl).catch(e => { if (e.code === 429) so.used(m); throw e; }));
       try { out(await r.first); const it = await r.it; while (true) { const x = await it.next(); if (x.done) break; out(x.value); } } catch (e) {}
     }
-    if (sent.length - n0 < 8 && s.groq_api_key) {
+    if (sent.length - n0 < 4 && s.groq_api_key) {
       try { (pick(await groq(sh.system, cont(), true, 7000)).lines || []).forEach(out); } catch (e) { say('show backup failed: ' + e.message); }
     }
     if (!sent.length) say('show failed: no brain answered. Check the keys under More > API key');
@@ -245,25 +245,40 @@
       const parts = await writeShow(String(body.ask || ''), emit); emit({ done: true, count: parts.length });
     });
     if (path === '/present') { const parts = []; await writeShow(String(body.ask || ''), (o) => o.line && parts.push(o.line)); return parts.length ? J({ lines: parts }) : J({ error: 'No brain wrote the show.' }, 500); }
-    if (path === '/draw') {                                    // PHONE_TV_V1: TV drawings on the phone (same drawing rules as Brain.py)
+    if (path === '/draw') {                                    // PHONE_TV_V1 + DRAW_SAVE_V2: TV drawings, saved on the phone and reused
       await promptsReady; const what = String(body.what || '').trim().slice(0, 200);
       if (!what) return J({ error: 'nothing to draw' }, 400);
-      const ck = 'aiworld_draw_' + what.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 60);
-      try { const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && c.svg) return J(Object.assign({ by: 'saved drawing' }, c)); } catch (e) {}
-      const tries = [], user = 'Draw: ' + what;
-      if (s.gemini_api_key) for (const m of ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']) tries.push([m, () => gemini(m, P.draw, user, false, 8000)]);
-      if (s.groq_api_key) tries.push(['groq', () => groq(P.draw, user, false, 6000)]);
+      const saved = savedLookup('aiworld_draw_', what); if (saved && saved.svg) return J(Object.assign({ by: 'saved drawing' }, saved));
+      const tries = [], user = 'Draw: ' + what + '\n(Keep it simple: about 15 to 40 shapes, so it draws fast.)';
+      if (s.gemini_api_key) tries.push(['gemini-3.5-flash-lite', () => gemini('gemini-3.5-flash-lite', P.draw, user, false, 5000)]);   // fastest, 500 a day free
+      if (s.groq_api_key) tries.push(['groq', () => groq(P.draw, user, false, 5000)]);
+      if (s.gemini_api_key) tries.push(['gemini-3.1-flash-lite', () => gemini('gemini-3.1-flash-lite', P.draw, user, false, 5000)], ['gemini-3.5-flash', () => gemini('gemini-3.5-flash', P.draw, user, false, 6000)]);
       const why = [];
       for (const [who, f] of tries) {
         try {
           const text = await f(), svg = cleanSvg(text), dm = /<desc>([\s\S]*?)<\/desc>/i.exec(text);
           const out = { svg, desc: dm ? dm[1].replace(/<[^>]*>/g, '').trim().slice(0, 300) : '' };
-          try { localStorage.setItem(ck, JSON.stringify(out)); } catch (e) {}
+          saveLookup('aiworld_draw_', what, out);
           return J(Object.assign({ by: who }, out));
         } catch (e) { why.push(who + ': ' + e.message); }
       }
       say('drawing failed: ' + why.join(' | '));
       return J({ error: 'No brain could draw it: ' + why.join(' | ') }, 500);
+    }
+    if (path === '/sculpt') {                                  // PHONE_SCULPT_V1: same rules as Brain.py make_sculpture, saved on the phone
+      await promptsReady; const what = String(body.what || '').trim().slice(0, 160);
+      if (!what) return J({ error: 'nothing to sculpt' }, 400);
+      const saved = savedLookup('aiworld_sculpt_', what); if (saved && saved.parts) return J(Object.assign({ by: 'saved sculpture' }, saved));
+      const tries = [], user = 'Build: ' + what;
+      if (s.gemini_api_key) tries.push(['gemini-3.5-flash', () => gemini('gemini-3.5-flash', P.sculpt, user, true, 6000)], ['gemini-3.5-flash-lite', () => gemini('gemini-3.5-flash-lite', P.sculpt, user, true, 5000)]);
+      if (s.groq_api_key) tries.push(['groq', () => groq(P.sculpt, user, true, 5000)]);
+      const why = [];
+      for (const [who, f] of tries) {
+        try { const sc = cleanSculpture(await f()); saveLookup('aiworld_sculpt_', what, sc); return J(Object.assign({ by: who }, sc)); }
+        catch (e) { why.push(who + ': ' + e.message); }
+      }
+      say('sculpt failed: ' + why.join(' | '));
+      return J({ error: 'No brain could sculpt it: ' + why.join(' | ') }, 500);
     }
     if (path === '/picture') {                                 // PHONE_TV_V1: a real photo from Wikipedia, like Brain.py
       const q = String((new URLSearchParams(query || '')).get('q') || '').trim().slice(0, 120);
@@ -285,7 +300,42 @@
         throw new Error('no photo found for ' + q);
       } catch (e) { return J({ error: String(e.message || e) }, 404); }
     }
-    return J({ error: 'Not on the phone yet: ' + path }, 404);     // /sculpt, /look: laptop only for now
+    return J({ error: 'Not on the phone yet: ' + path }, 404);     // /look: laptop only for now
+  }
+  // DRAW_SAVE_V2: a saved drawing is reused when the words are close enough ("a girl at a desk" = "the girl sitting at her desk")
+  const STOP = new Set('a an the of and with at in on to her his my your its for from by is are simple drawing picture diagram showing'.split(' '));
+  const words = (t) => String(t).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(w => w && !STOP.has(w)).map(w => w.replace(/(ing|s)$/, ''));
+  function savedLookup(prefix, what) {
+    const want = new Set(words(what)); if (!want.size) return null;
+    let best = null, bestScore = 0;
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i); if (!k || !k.startsWith(prefix)) continue;
+      let v; try { v = JSON.parse(localStorage.getItem(k)); } catch (e) { continue; }
+      const have = new Set(words(v.what || k.slice(prefix.length).replace(/_/g, ' ')));
+      const both = [...want].filter(w => have.has(w)).length, score = both / (new Set([...want, ...have]).size || 1);
+      if (score > bestScore) { bestScore = score; best = v; }
+    }
+    return bestScore >= 0.7 ? best : null;
+  }
+  function saveLookup(prefix, what, data) {
+    const k = prefix + words(what).join('_').slice(0, 80);
+    try { localStorage.setItem(k, JSON.stringify(Object.assign({ what }, data))); } catch (e) {        // full: drop the oldest saved ones
+      const ks = []; for (let i = 0; i < localStorage.length; i++) { const x = localStorage.key(i); if (x && x.startsWith(prefix)) ks.push(x); }
+      ks.slice(0, 10).forEach(x => localStorage.removeItem(x)); try { localStorage.setItem(k, JSON.stringify(Object.assign({ what }, data))); } catch (e2) {}
+    }
+  }
+  function cleanSculpture(text) {                            // same as Brain.py clean_sculpture: only shapes, sizes, places, colors
+    text = String(text || '').replace(/<think>[\s\S]*?<\/think>/g, '');
+    const d = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)), parts = [];
+    const num = (v, def) => { v = Number(v); return isFinite(v) && Math.abs(v) < 100 ? v : def; };
+    const three = (a, def) => (Array.isArray(a) ? a : []).concat([def, def, def]).slice(0, 3);
+    for (const p of (d.parts || []).slice(0, 60)) {
+      if (!p || !(P.sculpt_shapes || []).includes(p.shape)) continue;
+      parts.push({ shape: p.shape, size: three(p.size, 0.1).map(x => Math.max(0.005, Math.abs(num(x, 0.1)))), pos: three(p.pos, 0).map(x => num(x, 0)),
+        rot: three(p.rot, 0).map(x => num(x, 0)), color: /^#[0-9a-fA-F]{6}$/.test(String(p.color)) ? p.color : '#cccccc' });
+    }
+    if (parts.length < 2) throw new Error('sculpture too empty');
+    return { name: String(d.name || '').slice(0, 60), desc: String(d.desc || '').slice(0, 300), parts };
   }
   function cleanSvg(text) {                                  // same as Brain.py clean_svg: only plain drawing shapes, nothing that can run
     text = String(text || '').replace(/<think>[\s\S]*?<\/think>/g, '');
