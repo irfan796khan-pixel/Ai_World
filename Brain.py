@@ -2079,7 +2079,7 @@ def model_text(provider, system, user, max_tokens=4000, smart=False):
             data = send_json(VENICE_URL, payload, headers, 300)
         return data["choices"][0]["message"].get("content") or ""
     if provider == "groq":                      # PRESENT_FIX_V1: Groq can write shows too (free plan: 8K tokens a minute)
-        data = groq_send({"model": groq_model(), "temperature": 0.9, "max_tokens": min(max_tokens, 5000),
+        data = groq_send({"model": groq_model(), "temperature": 0.9, "max_tokens": min(max_tokens, 7000),
                           "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
                           "response_format": {"type": "json_object"}}, 120)
         return re.sub(r"<think>.*?</think>", "", data["choices"][0]["message"].get("content") or "", flags=re.S).strip()
@@ -2197,8 +2197,11 @@ def make_show(source_text, provider, ask="", shelf=None):
               "skip some, zoom in on others. Split it into parts that are easy to say out loud, "
               "and finish with a punchline and a goodbye. Roast the team and the audience along the way, but keep it fun, not mean."
               # LONG_SHOW_V1 (Imran, 28 Nov: "very short... more lengthy, smarter, funny")
-              "\n\nLENGTH: if the request does not say how long, make it a FULL show of about 5 minutes: 20 to 28 parts, "
-              "each part 2 to 4 spoken sentences. If the request says short or long, follow the request."
+              "\n\nLENGTH: if the request does not say how long, make it a FULL, DETAILED show of about 6 to 8 minutes: 28 to 36 parts, "
+              "each part 2 to 4 spoken sentences. Go into detail: tell each step of how you were built, what broke, how it was fixed. "
+              "If the request says short, follow the request."
+              "\n\nFAVORITE MOMENTS: the facts have a list called FAVORITE MOMENTS. Put EVERY one of them in, each with its TV picture "
+              "(a \"draw\" for the three guys: two guys standing proud and the third one sneaking out the side) and a strong punchline."
               "\n\nMAKE IT SMART: build a real story arc: a hook, then how you were built step by step (the real tools, the real problems "
               "and how the team fixed them), a twist or a dramatic low point, a comeback, and a big finale. Explain at least two real "
               "technical things simply, so a 12 year old gets it (use a TV drawing or graph for them)."
