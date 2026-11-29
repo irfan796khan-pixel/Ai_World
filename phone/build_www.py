@@ -11,6 +11,19 @@ inject = ('<meta name="viewport" content="width=device-width, initial-scale=1, v
 assert "<head>" in html
 html = html.replace("<head>", "<head>\n  " + inject, 1)
 html = html.replace("['Girl_character_mixamo_packed.glb', 'Girl_character_mixamo.glb']", "['Girl_character_mixamo_packed.glb']")
+# PHONE_SPEED_V1 (Imran: "slow on phone"): the phone draws far fewer pixels and lighter shadows (laptop page unchanged).
+SPEED = [
+    ("new THREE.WebGLRenderer({ antialias: true })", "new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })"),
+    ("renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));", "renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));"),
+    ("renderer.shadowMap.type = THREE.PCFSoftShadowMap;", "renderer.shadowMap.type = THREE.PCFShadowMap;"),
+    ("dirLight.shadow.mapSize.width = 2048;", "dirLight.shadow.mapSize.width = 1024;"),
+    ("dirLight.shadow.mapSize.height = 2048;", "dirLight.shadow.mapSize.height = 1024;"),
+    ("function animate() {\n  requestAnimationFrame(animate);",          # 30 frames a second is smooth on a phone and halves the work
+     "let __lastFrame = 0;\nfunction animate(now) {\n  requestAnimationFrame(animate);\n  if (now && now - __lastFrame < 31) return; __lastFrame = now || 0;"),
+]
+for a, b in SPEED:
+    assert a in html, a
+    html = html.replace(a, b, 1)
 open(os.path.join(WWW, "index.html"), "w", encoding="utf-8").write(html)
 for f in ["phone/phone_brain.js", "phone/prompts.json", "Girl_character_mixamo_packed.glb", "moves.json", "quick_replies.json", "roast_script.json"]:
     src = os.path.join(ROOT, f)
