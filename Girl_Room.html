@@ -31,7 +31,7 @@
 <body>
 <div id="status">loading the girl…</div>
 <div id="bubble"></div>
-<div id="bar"><input id="say" placeholder="say something: sit, wave, trip, go to the window, tell me a joke…" autocomplete="off"><button id="send">Send</button><button id="live" title="hands-free live chat: just speak (click again to stop)">Live chat</button><select id="voicesel" title="her voice"><option value="studio">Voice: Her voice</option><option value="omni">Voice: Her HD voice</option><option value="vstudio">Voice: VoiceStudio</option><option value="browser">Voice: Browser</option><option value="off">Voice: Off</option></select><button id="clip" class="rec" title="record a 15 s vertical clip (9:16) for TikTok">Clip 15s</button></div>
+<div id="bar"><input id="say" placeholder="say something: sit, wave, trip, go to the window, tell me a joke…" autocomplete="off"><button id="send">Send</button><button id="live" title="hands-free live chat: just speak (click again to stop)">Live chat</button><select id="voicesel" title="her voice"><option value="studio">Voice: Her voice</option><option value="omni">Voice: Her HD voice</option><option value="vstudio">Voice: VoiceStudio</option><option value="browser">Voice: Browser</option><option value="off">Voice: Off</option></select><button id="presentbtn" title="start her presentation (click again to stop)">Present</button><button id="clip" class="rec" title="record a 15 s vertical clip (9:16) for TikTok">Clip 15s</button></div>
 <script>
 // ============================================================================
 // AI World — ONLY the girl and the room.
@@ -1818,6 +1818,10 @@ async function presentText(text) {
   } catch (e) { clearInterval(tick); setMood('neutral'); console.warn('present failed', e); sayMain('My brain froze writing the presentation. Try again in a moment.'); }
 }
 window.AIWorld.presentText = presentText;
+// PRESENT_BUTTON_V1 (28 Nov): one click starts her full presentation, no need to say "present yourself"; click again to stop.
+{ const pb = document.getElementById('presentbtn');
+  if (pb) pb.onclick = () => { try { if (window.AIWorld.geminiLive && window.AIWorld.geminiLive.isOn()) window.AIWorld.geminiLive.bargeIn(); } catch (e) {}
+    presentText('present yourself in full detail'); }; }
 // STREAM_SENTENCES_V1: Brain.py /brain_stream sends each sentence the moment it is written.
 // She says sentence 1 while the brain is still writing sentence 2, and her voice for the next sentence
 // is made while she says this one. Her face and moves come at the end of the answer.
