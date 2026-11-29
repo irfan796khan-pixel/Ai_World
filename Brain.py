@@ -634,6 +634,7 @@ def ask_ollama(user_text, reminder=None):
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
 GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
 GEMINI_SMART = "gemini-3.8-flash"     # LONG_SHOW_V1: smarter model for presentations only
+SHOW_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash"]   # SMART_SHOW_V2: newest free Gemini 4 first (20 a day), then 3.8 Flash
 
 
 # VERTEX_V1: the same Gemini models through Google Cloud (Vertex AI). Paid from the Google Cloud billing account,
@@ -2303,7 +2304,7 @@ def gemini_stream_text(system, user, model, max_tokens=16000):
                "generationConfig": {"temperature": 1.0, "responseMimeType": "application/json", "maxOutputTokens": max_tokens,
                                     "thinkingConfig": {"thinkingLevel": "low"}}}
     res = urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
-                                 headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST"), timeout=60)
+                                 headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST"), timeout=90)   # Hydrogen can take ~1 min to start
     with res:
         for d in _sse_json(res):
             for cand in d.get("candidates") or []:
@@ -2325,11 +2326,11 @@ def mixed_show(source, ask, shelf, emit):
     if os.getenv("GROQ_API_KEY"):
         try:                                    # 1. fast opening
             data = groq_send({"model": groq_model(), "temperature": 0.9, "max_tokens": 900, "response_format": {"type": "json_object"},
-                              "messages": [{"role": "system", "content": system + "\n\nRIGHT NOW write ONLY the first 2 parts: the opening hook "
-                                                                              "and the first roast. The rest of the show is written by someone else."},
+                              "messages": [{"role": "system", "content": system + "\n\nRIGHT NOW write ONLY the first 4 parts: the opening hook, "
+                                                                              "the first roast, and the start of the story. The rest of the show is written by someone else."},
                                            {"role": "user", "content": user}]}, 20)
             text = re.sub(r"<think>.*?</think>", "", data["choices"][0]["message"].get("content") or "", flags=re.S)
-            for ln in (json.loads(text[text.find("{"): text.rfind("}") + 1]).get("lines") or [])[:2]:
+            for ln in (json.loads(text[text.find("{"): text.rfind("}") + 1]).get("lines") or [])[:4]:
                 out(ln)
             opener_by = "groq"
         except Exception as error:
@@ -2338,12 +2339,20 @@ def mixed_show(source, ask, shelf, emit):
     rest_user = user + ("\n\nTHE SHOW ALREADY STARTED. You already said these opening parts: " + said
                         + "\nCONTINUE from there: do not greet or open again, and do not repeat them." if said else "")
     n0 = len(sent)
-    if os.getenv("GEMINI_API_KEY"):             # 2. smarter model, streamed part by part
-        try:
-            for ln in stream_line_objects(gemini_stream_text(system, rest_user, GEMINI_SMART)):
-                out(ln)
-        except Exception as error:
-            print("Show by Gemini stream failed:", error)
+    if os.getenv("GEMINI_API_KEY"):             # 2. smarter model, streamed part by part (SMART_SHOW_V2: Gemini 4 Hydrogen first)
+        for model in SHOW_MODELS:
+            got = len(sent)
+            try:
+                for ln in stream_line_objects(gemini_stream_text(system, rest_user, model)):
+                    out(ln)
+            except Exception as error:
+                print("Show by %s failed: %s" % (model, error))
+            if len(sent) - got >= 3:
+                print("Show continued by %s." % model)
+                break
+            if len(sent) > got:                  # it stopped half way: the next model continues after what was said
+                said = " | ".join(p["text"] for p in sent)
+                rest_user = user + "\n\nTHE SHOW ALREADY STARTED. You already said: " + said + "\nCONTINUE from there, do not repeat."
     if len(sent) - n0 < 3 and os.getenv("GROQ_API_KEY"):   # 3. backup
         try:
             said = " | ".join(p["text"] for p in sent)
