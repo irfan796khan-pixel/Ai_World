@@ -4589,6 +4589,14 @@ window.addEventListener('resize', () => {
   // typed text while the live line is open goes into the same live talk (fast, same memory)
   const _hear = window.AIWorld.hear;
   window.AIWorld.hear = function (text) {
+    // LIVE_PRESENT_V1 (28 Nov): "present yourself" / "do the presentation" in Live chat went to Gemini, which only chatted.
+    // Now it starts her real presentation (written by the brain, with the TV), same as typing it.
+    if (GL.on && /\b(present(ation)?|introduce yourself|tell (us|them|everyone|the class) about yourself|how (we|you|they) (built|made|created) (you|her)|how (were|was) you (built|made))\b/i.test(String(text))
+        && typeof window.AIWorld.presentText === 'function') {
+      cutVoice(); GL.muteOld = true; GL.muteOldUntil = performance.now() + 8000;   // Gemini's own short answer is not played
+      console.log('live: presentation asked:', text);
+      window.AIWorld.presentText(String(text)); return null;
+    }
     if (GL.on && GL.ready && GL.ws) {
       if (herTalking()) bargeIn();                         // only reached when the judge said "now" (or typed text): she stops and answers
       GL.userText += (GL.userText ? ' ' : '') + text; GL.ws.send(JSON.stringify({ realtimeInput: { text: String(text) } }));
