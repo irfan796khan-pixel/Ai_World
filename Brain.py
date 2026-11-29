@@ -2095,7 +2095,7 @@ def model_text(provider, system, user, max_tokens=4000, smart=False):
         normal = os.getenv("GEMINI_MODEL", "").strip() or GEMINI_MODELS[0]
         # LONG_SHOW_V1: shows use the smarter Gemini Flash with real thinking (free plan: 20 a day); if it says no,
         # the normal fast model writes it.
-        tries = ([(GEMINI_SMART, "high")] if smart and GEMINI_SMART != normal else []) + [(normal, "medium" if smart else "minimal")]
+        tries = ([(GEMINI_SMART, "low")] if smart and GEMINI_SMART != normal else []) + [(normal, "low" if smart else "minimal")]   # "high" took over 3 minutes
         headers = {"Content-Type": "application/json", "x-goog-api-key": key}
         for n, (model, level) in enumerate(tries):
             payload = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
@@ -2206,6 +2206,8 @@ def make_show(source_text, provider, ask="", shelf=None):
               "Use specific details from the facts for the jokes (exact bugs, tools, names), callbacks to earlier jokes, "
               "exaggeration, fake-serious moments, rule of three, and a surprising last line in each section. "
               "Never explain a joke. Avoid generic AI jokes."
+              "\n\nSIMPLE ENGLISH (Imran): talk like a normal funny person, not a fancy writer. Short sentences, everyday words "
+              "a 12 year old knows. No big or fancy words, no poetry."
               "\n\nYOUR TV (MOSTLY_VISUAL_V1): almost every part puts a PICTURE on the TV, to show what you are talking about. "
               "Mostly drawings, diagrams, simple graphs and real photos. Text slides at most once or twice in the whole show. Give a part a \"tv\" field, one of:"
               "\n  {\"slide\": {\"title\": \"short title\", \"points\": [\"2 to 4 short points\"]}}"
