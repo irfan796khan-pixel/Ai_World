@@ -24,7 +24,8 @@ SPEED = [
 SPEED.append(("  voiceSel.options[0].textContent = 'Voice: Her voice' + (VS.engine === 'piper' ? down : '');",      # GEMINI_VOICE_V1: keep the phone label
                "  if (voiceSel.options[0].value === 'studio') voiceSel.options[0].textContent = 'Voice: Her voice' + (VS.engine === 'piper' ? down : '');"))
 SPEED.append(("  if (VS.mode !== 'off') sayMain(v === 'vstudio'", "  if (VS.mode !== 'off' && !window.AIWorld.phone) sayMain(v === 'vstudio'"))   # no "Browser voice on." at start
-html = html.replace("</body>", '<script src="phone_ui.js"></script>\n</body>', 1) if "</body>" in html else html + '<script src="phone_ui.js"></script>'   # PHONE_UI_V1
+assert '<script src="phone/phone_ui.js"></script>' in html
+html = html.replace('<script src="phone/phone_ui.js"></script>', '<script src="phone_ui.js"></script>', 1)   # PHONE_UI_V1: the page loads it; in the app it sits next to index.html
 for a, b in SPEED:
     assert a in html, a
     html = html.replace(a, b, 1)
