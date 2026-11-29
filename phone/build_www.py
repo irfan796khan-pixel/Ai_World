@@ -1,0 +1,36 @@
+"""PHONE_APP_V1: copies the room into the Android app (android/app/src/main/assets/www) with the phone brain added.
+Run after tools/export_phone_prompts.py. Uses the packed 16 MB model (the 77 MB original is left out)."""
+import os, shutil
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WWW = os.path.join(ROOT, "android", "app", "src", "main", "assets", "www")
+shutil.rmtree(WWW, ignore_errors=True)
+os.makedirs(WWW)
+html = open(os.path.join(ROOT, "Girl_Room.html"), encoding="utf-8").read()
+inject = ('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
+          '  <script src="phone_brain.js"></script>\n')
+assert "<head>" in html
+html = html.replace("<head>", "<head>\n  " + inject, 1)
+html = html.replace("['Girl_character_mixamo_packed.glb', 'Girl_character_mixamo.glb']", "['Girl_character_mixamo_packed.glb']")
+# PHONE_SPEED_V1 (Imran: "slow on phone"): the phone draws far fewer pixels and lighter shadows (laptop page unchanged).
+SPEED = [
+    ("new THREE.WebGLRenderer({ antialias: true })", "new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })"),
+    ("renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));", "renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));"),
+    ("renderer.shadowMap.type = THREE.PCFSoftShadowMap;", "renderer.shadowMap.type = THREE.PCFShadowMap;"),
+    ("dirLight.shadow.mapSize.width = 2048;", "dirLight.shadow.mapSize.width = 1024;"),
+    ("dirLight.shadow.mapSize.height = 2048;", "dirLight.shadow.mapSize.height = 1024;"),
+    ("function animate() {\n  requestAnimationFrame(animate);",          # 30 frames a second is smooth on a phone and halves the work
+     "let __lastFrame = 0;\nfunction animate(now) {\n  requestAnimationFrame(animate);\n  if (now && now - __lastFrame < 31) return; __lastFrame = now || 0;"),
+]
+SPEED.append(("  voiceSel.options[0].textContent = 'Voice: Her voice' + (VS.engine === 'piper' ? down : '');",      # GEMINI_VOICE_V1: keep the phone label
+               "  if (voiceSel.options[0].value === 'studio') voiceSel.options[0].textContent = 'Voice: Her voice' + (VS.engine === 'piper' ? down : '');"))
+SPEED.append(("  if (VS.mode !== 'off') sayMain(v === 'vstudio'", "  if (VS.mode !== 'off' && !window.AIWorld.phone) sayMain(v === 'vstudio'"))   # no "Browser voice on." at start
+html = html.replace("</body>", '<script src="phone_ui.js"></script>\n</body>', 1) if "</body>" in html else html + '<script src="phone_ui.js"></script>'   # PHONE_UI_V1
+for a, b in SPEED:
+    assert a in html, a
+    html = html.replace(a, b, 1)
+open(os.path.join(WWW, "index.html"), "w", encoding="utf-8").write(html)
+for f in ["phone/phone_brain.js", "phone/phone_ui.js", "phone/prompts.json", "Girl_character_mixamo_packed.glb", "moves.json", "quick_replies.json", "roast_script.json"]:
+    src = os.path.join(ROOT, f)
+    if os.path.exists(src):
+        shutil.copy(src, os.path.join(WWW, os.path.basename(f)))
+print("www ready:", sorted(os.listdir(WWW)))

@@ -1,0 +1,24 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.aiworld.app'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.aiworld.app'
+        minSdk 26
+        targetSdk 35
+        versionCode 3
+        versionName '1.1'
+    }
+    // APP_SIGN_V1: one fixed key for every build, so a new APK installs OVER the old one ("App not installed" before:
+    // GitHub made a new random debug key each time). Personal app: the key lives in the repo on purpose.
+    signingConfigs {
+        aiworld { storeFile file('../aiworld.keystore'); storePassword 'aiworld123'; keyAlias 'aiworld'; keyPassword 'aiworld123' }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.aiworld }
+        release { minifyEnabled false; signingConfig signingConfigs.aiworld }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    androidResources { noCompress += ['glb', 'json'] }
+}
+dependencies { implementation 'androidx.webkit:webkit:1.12.1' }

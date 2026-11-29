@@ -639,8 +639,10 @@ SHOW_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash"]   # SMART_SHOW_V2: newes
 #   each presentation starts with the NEXT smart model, so no single free limit runs out. A model that says
 #   "limit reached" (429) is skipped until midnight Pacific (when Google resets the free counts).
 #   Free limits on his "AI World Free" project: these four 20 a day each; the two Lite models 500 a day (last backups).
-SHOW_ROTATION = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-2.5-flash"]
-SHOW_BACKUPS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+# FUNNY_LITE_V1 (Imran, 29 Nov: "the smaller Gemini was funnier"): Flash-Lite writes the shows first (also 500 a day free
+# instead of 20); the big models are only backups. (2.5 Flash was shut down 16 Oct 2026.)
+SHOW_ROTATION = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+SHOW_BACKUPS = ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-4-hydrogen"]
 SHOW_STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_memory", "show_models.json")
 
 
@@ -2255,10 +2257,11 @@ def make_show(source_text, provider, ask="", shelf=None, prompt_only=False):
               "skip some, zoom in on others. Split it into parts that are easy to say out loud, "
               "and finish with a punchline and a goodbye. Roast the team and the audience along the way, but keep it fun, not mean."
               # LONG_SHOW_V1 (Imran, 28 Nov: "very short... more lengthy, smarter, funny")
-              "\n\nLENGTH: if the request does not say how long, make it a FULL, DETAILED show of about 6 to 8 minutes: 28 to 36 parts, "
-              "each part 2 to 4 spoken sentences. Go into detail: tell each step of how you were built, what broke, how it was fixed. "
-              "If the request says short, follow the request."
-              "\n\nFAVORITE MOMENTS: the facts have a list called FAVORITE MOMENTS. Put EVERY one of them in, each with its TV picture "
+              # SHOW_LENGTH_V2 (Imran, 29 Nov: "keep only the good part, decent time, not lengthy by force")
+              "\n\nLENGTH: if the request does not say how long, about 3 minutes: 12 to 16 parts, each part 1 to 3 short spoken sentences. "
+              "Keep ONLY the best bits: the strongest story moments and the best jokes. No filler, no repeating, no padding to make it longer. "
+              "If the request asks for long or short, follow the request."
+              "\n\nFAVORITE MOMENTS: the facts have a list called FAVORITE MOMENTS. Always put in the three guys moment; add other favorite moments only if they are among the best bits. Each one gets its TV picture "
               "(a \"draw\" for the three guys: two guys standing proud and the third one sneaking out the side) and a strong punchline."
               "\n\nMAKE IT SMART: build a real story arc: a hook, then how you were built step by step (the real tools, the real problems "
               "and how the team fixed them), a twist or a dramatic low point, a comeback, and a big finale. Explain at least two real "
@@ -2267,8 +2270,6 @@ def make_show(source_text, provider, ask="", shelf=None, prompt_only=False):
               "Use specific details from the facts for the jokes (exact bugs, tools, names), callbacks to earlier jokes, "
               "exaggeration, fake-serious moments, rule of three, and a surprising last line in each section. "
               "Never explain a joke. Avoid generic AI jokes."
-              "\n\nSIMPLE ENGLISH (Imran): talk like a normal funny person, not a fancy writer. Short sentences, everyday words "
-              "a 12 year old knows. No big or fancy words, no poetry."
               "\n\nYOUR TV (MOSTLY_VISUAL_V1): almost every part puts a PICTURE on the TV, to show what you are talking about. "
               "Mostly drawings, diagrams, simple graphs and real photos. Text slides at most once or twice in the whole show. Give a part a \"tv\" field, one of:"
               "\n  {\"slide\": {\"title\": \"short title\", \"points\": [\"2 to 4 short points\"]}}"

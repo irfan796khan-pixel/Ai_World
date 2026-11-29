@@ -4386,7 +4386,31 @@ window.addEventListener('resize', () => {
     return _holoHear(text);
   };
 
-  window.AIWorld.tv = { slide, draw, picture, show: showTV, lesson, prefetch, shot: tvShot, stage: STAGE, state: () => ({ ...ROOMSTATE, busy: !!TVX.anim }) };
+  // PRINT_3D_V1: the TV shows the build code of a 3D print, one line at a time, the current line lit up
+  function code(title, lines, dur) {
+    lines = (lines || []).map(String); title = String(title || '');
+    shown('the build code of ' + title + ' (' + lines.length + ' lines), printing on the table', true);
+    return play((t) => {
+      const c = ctx(); c.fillStyle = '#0b1020'; c.fillRect(0, 0, W, H);
+      c.fillStyle = '#111827'; c.fillRect(0, 0, W, 40);
+      ['#ef4444', '#f59e0b', '#22c55e'].forEach((col, i) => { c.fillStyle = col; c.beginPath(); c.arc(22 + i * 22, 20, 7, 0, 7); c.fill(); });
+      c.fillStyle = '#cbd5e1'; c.font = 'bold 20px Consolas, monospace'; c.textBaseline = 'middle'; c.fillText('print_' + title.replace(/\W+/g, '_').slice(0, 30) + '.js', 96, 21);
+      const k = Math.min(1, t / Math.max(0.1, dur - 0.6)), now = Math.min(lines.length - 1, Math.floor(k * lines.length));
+      const rows = 12, top = Math.max(0, now - rows + 2);
+      c.font = '20px Consolas, monospace';
+      for (let r = 0; r < rows && top + r < lines.length && top + r <= now; r++) {
+        const i = top + r, y = 62 + r * 28;
+        if (i === now) { c.fillStyle = 'rgba(56,189,248,0.18)'; c.fillRect(0, y - 14, W, 28); }
+        c.fillStyle = '#475569'; c.fillText(String(i + 1).padStart(3, ' '), 10, y);
+        const ln = lines[i], show = i === now ? ln.slice(0, Math.ceil(ln.length * ((k * lines.length) % 1 || 1))) : ln;
+        c.fillStyle = /^\/\//.test(ln) ? '#64748b' : '#e2e8f0'; c.fillText(show.slice(0, 62), 54, y);
+      }
+      c.fillStyle = '#1e293b'; c.fillRect(0, H - 34, W, 34); c.fillStyle = '#22d3ee'; c.fillRect(0, H - 34, W * k, 34);
+      c.fillStyle = '#0b1020'; c.font = 'bold 18px Consolas, monospace'; c.fillText(k < 1 ? 'PRINTING ' + Math.round(k * 100) + '%' : 'DONE ✓', 14, H - 17);
+      c.textBaseline = 'alphabetic';
+    }, dur);
+  }
+  window.AIWorld.tv = { code, slide, draw, picture, show: showTV, lesson, prefetch, shot: tvShot, stage: STAGE, state: () => ({ ...ROOMSTATE, busy: !!TVX.anim }) };
 })();
 </script>
 <script id="geminiLive">
@@ -4577,7 +4601,8 @@ window.addEventListener('resize', () => {
     const j = await r.json();
     if (!r.ok || !j.token) throw new Error(j.error || 'no live token');
     const url = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.' + (j.api_version || 'v1beta')
-      + '.GenerativeService.BidiGenerateContentConstrained?access_token=' + encodeURIComponent(j.token);
+      + (j.key ? '.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(j.key)          // PHONE_APP_V1: the phone app uses the key itself
+               : '.GenerativeService.BidiGenerateContentConstrained?access_token=' + encodeURIComponent(j.token));
     const ws = new WebSocket(url); GL.ws = ws; GL.ready = false;
     const setup = { model: 'models/' + j.model,
       generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: j.voice } } } },
@@ -4708,34 +4733,74 @@ window.addEventListener('resize', () => {
     else { g = THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.5, 1, 6, 14) : new THREE.CylinderGeometry(0.5, 0.5, 2, 18); g.scale(1, 0.5, 1); }
     return (SC.geo[shape] = g);
   }
-  function build(sc) {
+  // LIFE_SIZE_V1 (Imran, 29 Nov: "not only on the desk, her actual size too"): "life size ..." prints it as tall as her, on the floor.
+  ROOM_SPOTS.statue = { x: 1.5, z: 0.2, name: 'Life-size 3D print' };
+  const FLOOR = { x: 1.5, y: 0, z: 0.2 }, BIG = /\b(life[- ]?size[d]?|full[- ]?size[d]?|real[- ]?size|actual size|human[- ]?size|your size|her size|my size|big|giant|huge|tall)\b/i;
+  function build(sc, big) {
     const inner = new THREE.Group(), d = Math.PI / 180;
     for (const p of sc.parts || []) {
-      const m = new THREE.Mesh(geo(p.shape), new THREE.MeshStandardMaterial({ color: p.color || '#cccccc', roughness: 0.55, metalness: 0.05 }));
+      const m = new THREE.Mesh(geo(p.shape), new THREE.MeshStandardMaterial({ color: p.color || '#cccccc', roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide }));   // DoubleSide: the cut layer looks solid while printing
       m.scale.set(p.size[0], p.size[1], p.size[2]); m.position.set(p.pos[0], p.pos[1], p.pos[2]);
       m.rotation.set((p.rot[0] || 0) * d, (p.rot[1] || 0) * d, (p.rot[2] || 0) * d); m.castShadow = true; inner.add(m);
     }
     const box = new THREE.Box3().setFromObject(inner), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
-    const k = MAXSIZE / Math.max(size.x, size.y, size.z, 0.001);
+    const k = (big ? 1.7 / Math.max(size.y, 0.001) : MAXSIZE / Math.max(size.x, size.y, size.z, 0.001));   // big: as tall as her
     inner.position.set(-mid.x, -box.min.y, -mid.z);              // bottom on the table, centered
     const outer = new THREE.Group(); outer.add(inner); outer.userData.k = k;
-    outer.position.set(TABLE.x, TABLE.y, TABLE.z); outer.rotation.y = 0.5; outer.scale.setScalar(0.001);
+    if (big) { outer.position.set(FLOOR.x, FLOOR.y, FLOOR.z); outer.rotation.y = -0.4; } else { outer.position.set(TABLE.x, TABLE.y, TABLE.z); outer.rotation.y = 0.5; }
+    outer.scale.setScalar(0.001);
     return outer;
   }
-  window.AIWorld.onFrame.push((t, dt) => {                       // pop in with a little bounce, then turn slowly
+  // PRINT_3D_V1 (Imran, 29 Nov): the sculpture is 3D printed: a nozzle builds it from the bottom up, layer by layer,
+  // while the TV shows the build code. When it is done it stands still (no more endless turning like a fan).
+  function makeNozzle() {
+    const g = new THREE.Group(), metal = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.6, roughness: 0.3 });
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.05, 14), metal); tip.rotation.x = Math.PI; tip.position.y = 0.025; g.add(tip);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.05), new THREE.MeshStandardMaterial({ color: '#334155' })); body.position.y = 0.07; g.add(body);
+    const hot = new THREE.Mesh(new THREE.SphereGeometry(0.008, 10, 8), new THREE.MeshBasicMaterial({ color: '#fb923c' })); g.add(hot);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.6, 8), metal); rod.position.y = 0.39; g.add(rod);
+    g.userData.hot = hot; return g;
+  }
+  window.AIWorld.onFrame.push((t, dt) => {
     for (const it of SC.items) {
-      it.t += dt; const k = it.obj.userData.k, u = Math.min(1, it.t / 0.6);
-      it.obj.scale.setScalar(Math.max(0.001, k * (1 + 0.25 * Math.sin(u * Math.PI)) * (u < 1 ? u : 1)));
-      it.obj.rotation.y += dt * 0.25;
+      if (!it.print) continue;
+      const PR = it.print; PR.t = (performance.now() - PR.t0) / 1000; const u = Math.min(1, PR.t / PR.dur);
+      const h = PR.y0 + (PR.y1 - PR.y0) * u;                       // the layer being printed now
+      PR.plane.constant = h;
+      const sweep = PR.t * 7, rx = PR.sx * 0.5, rz = PR.sz * 0.5;   // the nozzle zigzags over the layer
+      PR.noz.position.set(PR.cx + Math.sin(sweep) * rx, h, PR.cz + Math.sin(sweep * 0.37 + 1) * rz);
+      PR.noz.userData.hot.material.color.setHSL(0.07, 1, 0.5 + 0.2 * Math.sin(PR.t * 30));
+      if (u >= 1) {                                              // done: no clipping, nozzle goes away
+        it.obj.traverse(o => { if (o.material) { o.material.clippingPlanes = null; o.material.needsUpdate = true; } });
+        scene.remove(PR.noz); it.print = null; PR.done && PR.done();
+      }
     }
   });
+  function startPrint(it, dur) {
+    renderer.localClippingEnabled = true;
+    it.obj.scale.setScalar(it.obj.userData.k); it.obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(it.obj), plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), box.min.y);
+    it.obj.traverse(o => { if (o.material) { o.material.clippingPlanes = [plane]; o.material.needsUpdate = true; } });
+    const noz = makeNozzle(); if (box.max.y - box.min.y > 0.8) noz.scale.setScalar(3); scene.add(noz);
+    return new Promise(done => { it.print = { t: 0, t0: performance.now(), dur, plane, noz, y0: box.min.y, y1: box.max.y + 0.005, cx: (box.min.x + box.max.x) / 2, cz: (box.min.z + box.max.z) / 2,
+      sx: box.max.x - box.min.x, sz: box.max.z - box.min.z, done }; });
+  }
+  function buildCode(what, sc) {                                 // the "code" on the TV: what the printer is building, part by part (bottom first)
+    const f = (a) => '[' + a.map(x => (+x).toFixed(2)).join(', ') + ']';
+    const lines = ['// 3D print: ' + what, 'const model = new Model("' + String(sc.name || what).slice(0, 30) + '");'];
+    sc.parts.slice().sort((a, b) => (a.pos[1] - a.size[1] / 2) - (b.pos[1] - b.size[1] / 2)).forEach(p =>
+      lines.push('model.add("' + p.shape + '", size ' + f(p.size) + ', at ' + f(p.pos) + ', "' + p.color + '");'));
+    lines.push('printer.print(model);   // ' + sc.parts.length + ' parts');
+    return lines;
+  }
   function clearTable(quiet) {
-    for (const it of SC.items) { scene.remove(it.obj); it.obj.traverse(o => { if (o.material) o.material.dispose(); }); }
+    for (const it of SC.items) { if (it.print) { scene.remove(it.print.noz); it.print.done && it.print.done(); it.print = null; } scene.remove(it.obj); it.obj.traverse(o => { if (o.material) o.material.dispose(); }); }
     SC.items = []; SC.now = '';
     if (!quiet) tellBrain('Your coffee table is empty again');
   }
   async function sculpt(what) {
-    what = String(what || '').trim().replace(/^(a |an |the |me )/i, '').replace(/[?.!]+$/, '');
+    what = String(what || '').trim().replace(/[?.!]+$/, '');
+    const big = BIG.test(what); what = what.replace(BIG, ' ').replace(/\s+/g, ' ').trim().replace(/^(a |an |the |me )/i, '');
     if (!what) return false;
     let sc;
     try {
@@ -4748,10 +4813,14 @@ window.addEventListener('resize', () => {
       return false;
     }
     clearTable(true);
-    const obj = build(sc); scene.add(obj); SC.items.push({ obj, t: 0 });
-    SC.now = 'your own 3D sculpture of ' + what + (sc.desc ? '. It looks like: ' + sc.desc : '') + ' (made of ' + sc.parts.length + ' simple shapes)';
+    const obj = build(sc, big); scene.add(obj); const it = { obj, t: 0 }; SC.items.push(it);
+    const dur = big ? Math.min(20, 10 + sc.parts.length * 0.25) : Math.min(14, 6 + sc.parts.length * 0.2);
+    try { if (window.AIWorld.tv && window.AIWorld.tv.code) window.AIWorld.tv.code(what, buildCode(what, sc), dur); } catch (e) {}
+    SC.now = 'your own 3D sculpture of ' + what + ' (3D printing now)';
+    await startPrint(it, dur);
+    SC.now = 'your own ' + (big ? 'life-size (as tall as you, on the floor) ' : '') + '3D sculpture of ' + what + (sc.desc ? '. It looks like: ' + sc.desc : '') + ' (made of ' + sc.parts.length + ' simple shapes, 3D printed)';
     try { sfx('pop'); } catch (e) {}
-    tellBrain('Your coffee table now has ' + SC.now);
+    tellBrain((big ? 'The floor next to you now has ' : 'Your coffee table now has ') + SC.now);
     return true;
   }
 
@@ -4830,7 +4899,7 @@ window.addEventListener('resize', () => {
     const out = [];
     for (const a of list || []) {
       const d = a && a.do, tx = String((a && a.text) || '').trim();
-      if (d === 'sculpt' && tx) { out.push({ walk: 'table' }, { face: 'table' }, { point: 'table', time: 0.8 }, { sculptx: tx }); continue; }
+      if (d === 'sculpt' && tx) { out.push(...(BIG.test(tx) ? [{ walk: 'center' }, { face: 'statue' }, { point: 'statue', time: 0.8 }] : [{ walk: 'table' }, { face: 'table' }, { point: 'table', time: 0.8 }]), { sculptx: tx }); continue; }
       if (d === 'look_screen') { out.push({ walk: window.AIWorld.tv ? window.AIWorld.tv.stage : 'tv' }, { lookx: tx }); continue; }
       if (d === 'phone_call') { out.push({ phonecall: true }); continue; }
       out.push(..._brainActs([a]));
@@ -4841,9 +4910,10 @@ window.addEventListener('resize', () => {
   const _holoHear = holoHear;
   holoHear = function (text) {
     const q = norm(text); let m;
-    if ((m = /^(?:can you |could you |please |hey |ok |okay |now )*(?:sculpt|build|make|create|mold|model)(?: me| us)?(?: a| an| the| some)? (?:3d |three d |tiny |little |small )*(.+?)(?: on the table| for me| please)?$/.exec(q)) && !/\b(room|presentation|list|call|joke|noise|sound|tea|coffee|bed)\b/.test(m[1])) {
+    if ((m = /^(?:can you |could you |please |hey |ok |okay |now )*(?:sculpt|build|make|create|mold|model|3d print|print)(?: me| us)?(?: a| an| the| some)? (?:3d |three d |tiny |little |small )*(.+?)(?: on the table| for me| please)?$/.exec(q)) && !/\b(room|presentation|list|call|joke|noise|sound|tea|coffee|bed)\b/.test(m[1])) {
       sayMain(pick(['Sculpting. Do not rush the artist.', 'One masterpiece, coming up.', 'Watch the table.']));
-      window.AIWorld.stop(); window.AIWorld.act([{ walk: 'table' }, { face: 'table' }, { point: 'table', time: 0.8 }, { sculptx: m[1] }, { face: 'camera' }]); return true;
+      const big = BIG.test(m[1]);
+      window.AIWorld.stop(); window.AIWorld.act([...(big ? [{ walk: 'center' }, { face: 'statue' }, { point: 'statue', time: 0.8 }] : [{ walk: 'table' }, { face: 'table' }, { point: 'table', time: 0.8 }]), { sculptx: m[1] }, { face: 'camera' }]); return true;
     }
     if (/^(clear|clean) (the |your |my )?table$/.test(q)) { clearTable(); sayMain('Table cleared. Art is temporary.'); return true; }
     if (/(what do you think of|look at|roast|check out|rate|judge|what is on|whats on|what's on) (my|this|the) (screen|code|tabs|homework|cart|shopping cart|desktop|work)/.test(q)) { look(text); return true; }
