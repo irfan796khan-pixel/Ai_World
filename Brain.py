@@ -1782,9 +1782,10 @@ def make_drawing(what):
         return svg, "saved drawing", desc
     user = "Draw: " + what
     tried = []
-    # TV_CLAUDE_CHEAP_V1 (Imran, 27 Nov): the TV is drawn by the council with Claude's cheapest model (Haiku,
-    # on his Claude plan, no API bill). If AI Council Chat is closed, Gemini / OpenRouter / Venice draw it.
-    for who in ("council", "gemini", "openrouter", "venice"):
+    # DRAW_FAST_V1 (Imran, 29 Nov: "drawing is slower", "no Claude in this app"): the fast free Gemini Flash-Lite draws first,
+    # then Groq, then OpenRouter / Venice. (The council with Claude Haiku is no longer used for drawings.)
+    user += "\n(Keep it simple: about 15 to 40 shapes, so it draws fast.)"
+    for who in ("gemini", "groq", "openrouter", "venice"):
         try:
             if who == "council":
                 if not council_key():
@@ -1794,7 +1795,7 @@ def make_drawing(what):
             elif who == "gemini":
                 if not os.getenv("GEMINI_API_KEY"):
                     continue
-                models = [m for m in [os.getenv("GEMINI_MODEL", "").strip()] + GEMINI_MODELS[::-1] if m]   # the bigger flash first
+                models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"]   # DRAW_FAST_V1: fastest first
                 text, err = "", None
                 for model in dict.fromkeys(models):
                     try:
@@ -1815,6 +1816,13 @@ def make_drawing(what):
                         err = e
                 if not text:
                     raise err or ValueError("empty")
+            elif who == "groq":                  # DRAW_FAST_V1
+                if not os.getenv("GROQ_API_KEY"):
+                    continue
+                data = groq_send({"model": groq_model(), "temperature": 0.7, "max_tokens": 5000,
+                                  "messages": [{"role": "system", "content": DRAW_SYSTEM}, {"role": "user", "content": user}]}, 60)
+                text = data["choices"][0]["message"].get("content") or ""
+                who = "groq"
             elif who == "openrouter":
                 if not os.getenv("OPENROUTER_API_KEY"):
                     continue
@@ -2360,10 +2368,10 @@ def gemini_stream_text(system, user, model, max_tokens=16000):
     url = (GEMINI_URL % model).replace(":generateContent", ":streamGenerateContent?alt=sse")
     payload = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
                "generationConfig": {"temperature": 1.0, "responseMimeType": "application/json", "maxOutputTokens": max_tokens,
-                                    "thinkingConfig": {"thinkingLevel": "low"}}}
+                                    "thinkingConfig": {"thinkingLevel": "minimal"}}}
     def call():
         return urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
-                                      headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST"), timeout=90)   # Hydrogen can take ~1 min to start
+                                      headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST"), timeout=60)   # minimal thinking: the first words come fast
     try:
         res = call()
     except urllib.error.HTTPError as error:
@@ -2383,11 +2391,33 @@ def gemini_stream_text(system, user, model, max_tokens=16000):
 #   Vercel gives free users monthly free credit. If the credit is gone (402) or it fails, the free Gemini rotation takes over.
 VERCEL_URL = "https://ai-gateway.vercel.sh/v1/chat/completions"
 VERCEL_DEFAULT_MODEL = "spacexai/grok-4.7"
+# SHOW_GROK_V2 (29 Nov): shows use the non-reasoning Grok (grok-4.7 thinks silently for a long time first). On Imran's account
+# Vercel answers 403 for Grok on free credit ("Unavailable"), so after a 401/402/403 Grok is skipped for the rest of the day.
+SHOW_GROK = "spacexai/grok-4.20-non-reasoning"
+GROK_OFF_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_memory", "grok_off.txt")
+
+
+def grok_off_today():
+    try:
+        with open(GROK_OFF_FILE, encoding="utf-8") as f:
+            return f.read().strip() == _time.strftime("%Y-%m-%d")
+    except Exception:
+        return False
+
+
+def grok_off_set():
+    try:
+        os.makedirs(os.path.dirname(GROK_OFF_FILE), exist_ok=True)
+        with open(GROK_OFF_FILE, "w", encoding="utf-8") as f:
+            f.write(_time.strftime("%Y-%m-%d"))
+    except Exception:
+        pass
 
 
 def vercel_stream_text(system, user, max_tokens=8000):
     key = os.getenv("VERCEL_API_KEY") or ""
-    model = os.getenv("VERCEL_MODEL", "").strip() or VERCEL_DEFAULT_MODEL
+    saved = os.getenv("VERCEL_MODEL", "").strip()
+    model = saved if "non-reasoning" in saved else SHOW_GROK
     payload = {"model": model, "stream": True, "temperature": 1.0, "max_tokens": max_tokens,
                "messages": [{"role": "system", "content": system + "\n\nReturn ONLY the JSON object."}, {"role": "user", "content": user}]}
     req = urllib.request.Request(VERCEL_URL, data=json.dumps(payload).encode("utf-8"), method="POST",
@@ -2413,11 +2443,11 @@ def mixed_show(source, ask, shelf, emit):
     if os.getenv("GROQ_API_KEY"):
         try:                                    # 1. fast opening
             data = groq_send({"model": groq_model(), "temperature": 0.9, "max_tokens": 900, "response_format": {"type": "json_object"},
-                              "messages": [{"role": "system", "content": system + "\n\nRIGHT NOW write ONLY the first 4 parts: the opening hook, "
+                              "messages": [{"role": "system", "content": system + "\n\nRIGHT NOW write ONLY the first 3 parts: the opening hook, "
                                                                               "the first roast, and the start of the story. The rest of the show is written by someone else."},
                                            {"role": "user", "content": user}]}, 20)
             text = re.sub(r"<think>.*?</think>", "", data["choices"][0]["message"].get("content") or "", flags=re.S)
-            for ln in (json.loads(text[text.find("{"): text.rfind("}") + 1]).get("lines") or [])[:4]:
+            for ln in (json.loads(text[text.find("{"): text.rfind("}") + 1]).get("lines") or [])[:3]:
                 out(ln)
             opener_by = "groq"
         except Exception as error:
@@ -2426,13 +2456,16 @@ def mixed_show(source, ask, shelf, emit):
     rest_user = user + ("\n\nTHE SHOW ALREADY STARTED. You already said these opening parts: " + said
                         + "\nCONTINUE from there: do not greet or open again, and do not repeat them." if said else "")
     n0 = len(sent)
-    if os.getenv("VERCEL_API_KEY"):             # 2a. VERCEL_GROK_V1: the roast champion first, streamed part by part
+    if os.getenv("VERCEL_API_KEY") and not grok_off_today():   # 2a. VERCEL_GROK_V1: the roast champion first, streamed part by part
         got = len(sent)
         try:
             for ln in stream_line_objects(vercel_stream_text(system, rest_user)):
                 out(ln)
-            print("Show continued by Vercel (%s): %d parts." % (os.getenv("VERCEL_MODEL", "") or VERCEL_DEFAULT_MODEL, len(sent) - got))
+            print("Show continued by Vercel Grok: %d parts." % (len(sent) - got))
         except Exception as error:
+            if getattr(error, "code", 0) in (401, 402, 403):
+                grok_off_set()
+                print("Vercel said no to Grok (%s): Grok is skipped for today." % error.code)
             print("Show by Vercel failed (%s): using free Gemini." % error)
         if 0 < len(sent) - got < 3 or (len(sent) > got and len(sent) - n0 < 3):
             said = " | ".join(p["text"] for p in sent)

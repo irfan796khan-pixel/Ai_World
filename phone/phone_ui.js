@@ -1,4 +1,4 @@
-// PHONE_UI_V1 (Imran: "busy screen, fix it like iPhone"): phone-only look. The laptop page is not changed.
+// PHONE_UI_V1 (Imran: "busy screen, fix it like iPhone"): the clean look, on the phone app and (29 Nov) the laptop page too.
 // Top: one small glass pill (brain light + stats you can tap open). Bottom: a glass dock with the text box,
 // a send arrow, a mic for Live chat, then Present, Voice and More. Everything else sits in a sheet that slides up from More.
 (function () {
@@ -55,6 +55,13 @@
   .pui-toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 54px); transform: translate(-50%, -140px); z-index: 10002; max-width: 80vw;
     padding: 9px 14px; border-radius: 999px; font-size: 13px; color: var(--ink); transition: transform .3s cubic-bezier(.32,.72,0,1); white-space: normal; border-radius: 18px !important; max-height: 5.4em; overflow: hidden; text-align: center; }
   .pui-toast.show { transform: translate(-50%, 0); }
+  /* laptop / wide screens: the dock and the sheet stay a comfortable width in the middle */
+  @media (min-width: 760px) {
+    body.pui #bar { left: 50% !important; right: auto !important; width: 680px; transform: translateX(-50%) !important; }
+    .pui-sheet { left: 50%; right: auto; width: 520px; margin-left: -260px; }
+    .pui-grid { grid-template-columns: 1fr 1fr 1fr; }
+    body.pui #bubble { bottom: calc(env(safe-area-inset-bottom, 0px) + 160px) !important; max-width: 640px !important; }
+  }
   `;
   const ICON_SEND = '<svg viewBox="0 0 24 24"><path d="M12 4l7 7-1.4 1.4L13 7.8V20h-2V7.8l-4.6 4.6L5 11z"/></svg>';
   const ICON_MIC = '<svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/></svg>';
