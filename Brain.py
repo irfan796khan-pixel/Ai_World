@@ -633,6 +633,7 @@ def ask_ollama(user_text, reminder=None):
 # gemini-3.5-flash-lite = fastest (default). gemini-3.8-flash = smarter, a little slower.
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
 GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
+GEMINI_SMART = "gemini-3.8-flash"     # LONG_SHOW_V1: smarter model for presentations only
 
 
 # VERTEX_V1: the same Gemini models through Google Cloud (Vertex AI). Paid from the Google Cloud billing account,
@@ -2060,7 +2061,7 @@ SHOW_ACTIONS = ["idle", "wave", "talk", "walk", "walk_to_bed", "sit", "cross", "
 PRESENT_ACTIONS = ["idle", "wave", "talk", "cross", "thumbs", "point_camera"]   # PRESENT_STAY_V1: no "walk" (she walked back and forth mid-talk)   # SHOW_STEP_V1: her own presentations stay standing (no sofa in the middle of the talk)
 
 
-def model_text(provider, system, user, max_tokens=4000):
+def model_text(provider, system, user, max_tokens=4000, smart=False):
     """One plain call to the chosen brain; returns its text. Used for writing presentation shows."""
     if provider == "council":
         return council_text(system + "\n\n" + user + "\n\nReturn ONLY the JSON object.", "smart", 300)
@@ -2090,18 +2091,31 @@ def model_text(provider, system, user, max_tokens=4000):
         return re.sub(r"<think>.*?</think>", "", data["choices"][0]["message"].get("content") or "", flags=re.S).strip()
     if provider in ("gemini", "vertex"):
         key = os.getenv("VERTEX_API_KEY" if provider == "vertex" else "GEMINI_API_KEY") or ""
-        url = (VERTEX_URL if provider == "vertex" else GEMINI_URL) % (os.getenv("GEMINI_MODEL", "").strip() or GEMINI_MODELS[0])
-        payload = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
-                   "generationConfig": {"temperature": 1.0, "responseMimeType": "application/json", "thinkingConfig": {"thinkingLevel": "minimal"}}}
+        base = (VERTEX_URL if provider == "vertex" else GEMINI_URL)
+        normal = os.getenv("GEMINI_MODEL", "").strip() or GEMINI_MODELS[0]
+        # LONG_SHOW_V1: shows use the smarter Gemini Flash with real thinking (free plan: 20 a day); if it says no,
+        # the normal fast model writes it.
+        tries = ([(GEMINI_SMART, "high")] if smart and GEMINI_SMART != normal else []) + [(normal, "medium" if smart else "minimal")]
         headers = {"Content-Type": "application/json", "x-goog-api-key": key}
-        try:
-            data = send_json(url, payload, headers, 300)
-        except urllib.error.HTTPError as error:
-            if error.code != 400:
-                raise
-            payload["generationConfig"].pop("thinkingConfig", None)
-            data = send_json(url, payload, headers, 300)
-        return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"] if not p.get("thought"))
+        for n, (model, level) in enumerate(tries):
+            payload = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
+                       "generationConfig": {"temperature": 1.0, "responseMimeType": "application/json", "maxOutputTokens": max_tokens,
+                                            "thinkingConfig": {"thinkingLevel": level}}}
+            try:
+                try:
+                    data = send_json(base % model, payload, headers, 300)
+                except urllib.error.HTTPError as error:
+                    if error.code != 400:
+                        raise
+                    payload["generationConfig"].pop("thinkingConfig", None)
+                    data = send_json(base % model, payload, headers, 300)
+            except (urllib.error.HTTPError, urllib.error.URLError) as error:
+                if n == len(tries) - 1:
+                    raise
+                print("Show by %s failed (%s): using %s." % (model, error, tries[n + 1][0]))
+                continue
+            print("Show written by %s." % model)
+            return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"] if not p.get("thought"))
     if provider == "claude":
         data = send_json(CLAUDE_URL, {"model": CLAUDE_MODEL, "max_tokens": max_tokens, "system": system,
                                       "messages": [{"role": "user", "content": user}]},
@@ -2180,8 +2194,18 @@ def make_show(source_text, provider, ask="", shelf=None):
               "in the first person (I, me, my), from the true facts in the text below. Never invent numbers, names, tools or features: "
               "the facts stay true, but the way you tell them is new every time. "
               "THIS TIME the whole presentation is " + fmt + ", and you " + opening + ". Pick your own order and your own favourite facts; "
-              "skip some, zoom in on others. You decide how long it is, from the request. Split it into parts that are easy to say out loud, "
+              "skip some, zoom in on others. Split it into parts that are easy to say out loud, "
               "and finish with a punchline and a goodbye. Roast the team and the audience along the way, but keep it fun, not mean."
+              # LONG_SHOW_V1 (Imran, 28 Nov: "very short... more lengthy, smarter, funny")
+              "\n\nLENGTH: if the request does not say how long, make it a FULL show of about 5 minutes: 20 to 28 parts, "
+              "each part 2 to 4 spoken sentences. If the request says short or long, follow the request."
+              "\n\nMAKE IT SMART: build a real story arc: a hook, then how you were built step by step (the real tools, the real problems "
+              "and how the team fixed them), a twist or a dramatic low point, a comeback, and a big finale. Explain at least two real "
+              "technical things simply, so a 12 year old gets it (use a TV drawing or graph for them)."
+              "\n\nMAKE IT FUNNY: like a sharp stand-up comedian. A real joke or roast in almost every part, not polite filler. "
+              "Use specific details from the facts for the jokes (exact bugs, tools, names), callbacks to earlier jokes, "
+              "exaggeration, fake-serious moments, rule of three, and a surprising last line in each section. "
+              "Never explain a joke. Avoid generic AI jokes."
               "\n\nYOUR TV (MOSTLY_VISUAL_V1): almost every part puts a PICTURE on the TV, to show what you are talking about. "
               "Mostly drawings, diagrams, simple graphs and real photos. Text slides at most once or twice in the whole show. Give a part a \"tv\" field, one of:"
               "\n  {\"slide\": {\"title\": \"short title\", \"points\": [\"2 to 4 short points\"]}}"
@@ -2193,7 +2217,7 @@ def make_show(source_text, provider, ask="", shelf=None):
               + "\nMix them. Say something about what is on the TV in that part (\"look at this\", \"as you can see\")."
               + avoid
               + "\n\nReturn ONLY JSON: {\"lines\": [{\"action\": one of %s, \"mood\": one of %s, \"text\": \"...\", \"tv\": {...} or null}]}" % (PRESENT_ACTIONS, EMOTIONS))
-    text = model_text(provider, system, ("The request: " + ask + "\n\n" if ask else "") + "These are the true facts about you:\n\n" + source_text, 16000)
+    text = model_text(provider, system, ("The request: " + ask + "\n\n" if ask else "") + "These are the true facts about you:\n\n" + source_text, 16000, smart=True)
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
     data = json.loads(text[text.find("{"): text.rfind("}") + 1])
     raw = data.get("lines")
