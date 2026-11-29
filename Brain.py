@@ -635,6 +635,57 @@ GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/%s:generat
 GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
 GEMINI_SMART = "gemini-3.8-flash"     # LONG_SHOW_V1: smarter model for presentations only
 SHOW_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash"]   # SMART_SHOW_V2: newest free Gemini 4 first (20 a day), then 3.8 Flash
+# SHOW_ROTATE_V1 (Imran, 28 Nov: "first presentation use one, second the next... when one runs out jump to the other"):
+#   each presentation starts with the NEXT smart model, so no single free limit runs out. A model that says
+#   "limit reached" (429) is skipped until midnight Pacific (when Google resets the free counts).
+#   Free limits on his "AI World Free" project: these four 20 a day each; the two Lite models 500 a day (last backups).
+SHOW_ROTATION = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-2.5-flash"]
+SHOW_BACKUPS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+SHOW_STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_memory", "show_models.json")
+
+
+def _pacific_day():
+    return (datetime.datetime.utcnow() - datetime.timedelta(hours=8)).strftime("%Y-%m-%d")
+
+
+def show_state():
+    try:
+        with open(SHOW_STATE_FILE, encoding="utf-8") as f:
+            st = json.load(f)
+    except Exception:
+        st = {}
+    if st.get("day") != _pacific_day():
+        st = {"day": _pacific_day(), "next": st.get("next", 0), "used_up": [], "count": {}}
+    return st
+
+
+def save_show_state(st):
+    try:
+        os.makedirs(os.path.dirname(SHOW_STATE_FILE), exist_ok=True)
+        write_file(SHOW_STATE_FILE, json.dumps(st, indent=1))
+    except Exception as error:
+        print("could not save show models:", error)
+
+
+def show_model_order():
+    """This presentation's order: the next model in the rotation first, then the rest, then the Lite backups."""
+    st = show_state()
+    i = st.get("next", 0) % len(SHOW_ROTATION)
+    order = SHOW_ROTATION[i:] + SHOW_ROTATION[:i] + SHOW_BACKUPS
+    st["next"] = i + 1
+    save_show_state(st)
+    return [m for m in order if m not in st["used_up"]]
+
+
+def show_model_result(model, error=None):
+    st = show_state()
+    if error is not None and getattr(error, "code", None) == 429:
+        if model not in st["used_up"]:
+            st["used_up"].append(model)
+        print("Free limit reached for %s today: skipped until midnight Pacific." % model)
+    elif error is None:
+        st["count"][model] = st["count"].get(model, 0) + 1
+    save_show_state(st)
 
 
 # VERTEX_V1: the same Gemini models through Google Cloud (Vertex AI). Paid from the Google Cloud billing account,
@@ -2303,8 +2354,16 @@ def gemini_stream_text(system, user, model, max_tokens=16000):
     payload = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
                "generationConfig": {"temperature": 1.0, "responseMimeType": "application/json", "maxOutputTokens": max_tokens,
                                     "thinkingConfig": {"thinkingLevel": "low"}}}
-    res = urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
-                                 headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST"), timeout=90)   # Hydrogen can take ~1 min to start
+    def call():
+        return urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
+                                      headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST"), timeout=90)   # Hydrogen can take ~1 min to start
+    try:
+        res = call()
+    except urllib.error.HTTPError as error:
+        if error.code != 400:
+            raise
+        payload["generationConfig"].pop("thinkingConfig", None)   # older models (2.5) do not take thinkingLevel
+        res = call()
     with res:
         for d in _sse_json(res):
             for cand in d.get("candidates") or []:
@@ -2340,13 +2399,15 @@ def mixed_show(source, ask, shelf, emit):
                         + "\nCONTINUE from there: do not greet or open again, and do not repeat them." if said else "")
     n0 = len(sent)
     if os.getenv("GEMINI_API_KEY"):             # 2. smarter model, streamed part by part (SMART_SHOW_V2: Gemini 4 Hydrogen first)
-        for model in SHOW_MODELS:
+        for model in show_model_order():        # SHOW_ROTATE_V1
             got = len(sent)
             try:
                 for ln in stream_line_objects(gemini_stream_text(system, rest_user, model)):
                     out(ln)
+                show_model_result(model)
             except Exception as error:
                 print("Show by %s failed: %s" % (model, error))
+                show_model_result(model, error)
             if len(sent) - got >= 3:
                 print("Show continued by %s." % model)
                 break
