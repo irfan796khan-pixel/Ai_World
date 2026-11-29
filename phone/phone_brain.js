@@ -21,7 +21,7 @@
   const realFetch = window.fetch.bind(window);
   const J = (obj, status) => new Response(JSON.stringify(obj), { status: status || 200, headers: { 'Content-Type': 'application/json' } });
   const pick = (t) => { t = String(t || '').replace(/<think>[\s\S]*?<\/think>/g, ''); return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); };
-  const say = (msg) => { console.log('[phone brain] ' + msg); if (/fail/.test(msg)) try { window.dispatchEvent(new CustomEvent('aiworld-note', { detail: msg })); } catch (e) {} };
+  const say = (msg) => { console.log('[phone brain] ' + msg); if (/fail|show brain/.test(msg)) try { window.dispatchEvent(new CustomEvent('aiworld-note', { detail: msg })); } catch (e) {} };
 
   // ---------------------------------------------------------------- the AI services
   async function gemini(model, system, user, json, maxTok) {
@@ -112,51 +112,78 @@
     if (ln.tv && typeof ln.tv === 'object') out.tv = ln.tv;
     return out;
   }
+  // SHOW_RACE_V1 (29 Nov, Imran: "brains failing one by one", "Grok not loading"): no more waiting for one brain at a time.
+  // At the press of Present, three brains start AT THE SAME TIME: Groq writes the quick opening, and Grok + the first free Gemini
+  // race to write the rest. Whoever sends the first real part wins, the loser is stopped. If the winner goes quiet,
+  // the next Gemini models and then Groq finish the show. Grok for shows is the NON-reasoning one: it starts writing at once
+  // (grok-4.7 thinks silently for a long time before its first word, so it never got to speak).
+  const SHOW_GROK = 'spacexai/grok-4.20-non-reasoning';
+  function geminiStream(m, system, user, ctl) {
+    const s = S();
+    const go = (think) => realFetch(G + m + ':streamGenerateContent?alt=sse', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': s.gemini_api_key },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }],
+        generationConfig: Object.assign({ temperature: 1.0, responseMimeType: 'application/json', maxOutputTokens: 16000 }, think ? { thinkingConfig: { thinkingLevel: 'low' } } : {}) }) });
+    return (async () => {
+      let r = await go(/^gemini-(3|4)/.test(m) && !/lite/.test(m));
+      if (r.status === 400) r = await go(false);                      // this model does not take the thinking setting
+      if (r.status === 503 || r.status === 500) { await new Promise(z => setTimeout(z, 2000)); r = await go(false); }   // Google busy: one more try
+      if (!r.ok) { const e = new Error('Gemini ' + r.status); e.code = r.status; throw e; }
+      return partsFrom(sseText(r, 'gemini'));
+    })();
+  }
+  function grokStream(system, user, ctl) {
+    const s = S(), saved = String(s.vercel_model || ''), model = /non-reasoning/.test(saved) ? saved : SHOW_GROK;
+    return (async () => {
+      const r = await realFetch('https://ai-gateway.vercel.sh/v1/chat/completions', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.vercel_api_key },
+        body: JSON.stringify({ model, stream: true, temperature: 1.0, max_tokens: 8000, messages: [{ role: 'system', content: system + '\n\nReturn ONLY the JSON object.' }, { role: 'user', content: user }] }) });
+      if (!r.ok) { let t = ''; try { t = (await r.text()).slice(0, 80); } catch (e) {} throw new Error('Vercel ' + r.status + ' ' + t); }
+      return partsFrom(sseText(r, 'openai'));
+    })();
+  }
+  function racer(name, open) {                    // start a brain now; .first() waits for its first part
+    const ctl = new AbortController(), kill = setTimeout(() => ctl.abort(), 60000);
+    const it = open(ctl).then(g => { clearTimeout(kill); return guarded(g, ctl, 60000, 25000)[Symbol.asyncIterator](); });
+    const first = it.then(i => i.next()).then(r => { if (r.done) throw new Error('wrote nothing'); return r.value; });
+    first.catch(e => say(name + ' failed: ' + e.message));
+    return { name, ctl, it, first };
+  }
   async function writeShow(ask, emit) {
     await promptsReady;
     const sh = P.shows[Math.floor(Math.random() * P.shows.length)], s = S(), sent = [];
     const user = sh.user.replace('present yourself in full detail', ask || 'present yourself in full detail');
     const out = (ln) => { const p = partOf(ln, !sent.length); if (p) { sent.push(p); emit({ line: p }); } };
-    try {                                                     // 1. fast opening
-      const t = await groq(sh.system + '\n\nRIGHT NOW write ONLY the first 4 parts: the opening hook, the first roast, and the start of the story. The rest of the show is written by someone else.', user, true, 900);
-      (pick(t).lines || []).slice(0, 4).forEach(out);
-    } catch (e) { say('show opening failed: ' + e.message); }
+    const restUser = user + '\n\nSOMEONE ELSE ALREADY DID THE OPENING (the hello, the hook and the first roast). Start straight with the story and the main part. Do NOT greet, do NOT introduce yourself again.';
+    const so = showOrder(), gems = s.gemini_api_key ? so.order.slice() : [];
+    // 1. everyone starts at once
+    const opener = s.groq_api_key ? groq(sh.system + '\n\nRIGHT NOW write ONLY the first 4 parts: the opening hook, the first roast, and the start of the story. The rest of the show is written by someone else.', user, true, 900).catch(e => { say('show opening failed: ' + e.message); return ''; }) : Promise.resolve('');
+    const racers = [];
+    if (s.vercel_api_key) racers.push(racer('Grok', (ctl) => grokStream(sh.system, restUser, ctl)));
+    if (gems.length) { const m = gems.shift(); racers.push(racer(m, (ctl) => geminiStream(m, sh.system, restUser, ctl).catch(e => { if (e.code === 429) so.used(m); throw e; }))); }
+    // 2. the opening is said first
+    try { (pick(await opener).lines || []).slice(0, 4).forEach(out); } catch (e) {}
     const n0 = sent.length;
-    const cont = () => sent.length ? user + '\n\nTHE SHOW ALREADY STARTED. You already said: ' + sent.map(p => p.text).join(' | ') + '\nCONTINUE from there, do not greet again, do not repeat.' : user;
-    if (s.vercel_api_key) {                                   // 2a. Grok (roast champion) through Vercel
-      try {
-        const ctl = new AbortController(), kill = setTimeout(() => ctl.abort(), 30000);
-        const r = await realFetch('https://ai-gateway.vercel.sh/v1/chat/completions', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.vercel_api_key },
-          body: JSON.stringify({ model: s.vercel_model || P.vercel_model, stream: true, temperature: 1.0, max_tokens: 8000,
-            messages: [{ role: 'system', content: sh.system + '\n\nReturn ONLY the JSON object.' }, { role: 'user', content: cont() }] }) });
-        clearTimeout(kill); if (!r.ok) throw new Error('Vercel ' + r.status);
-        for await (const ln of guarded(partsFrom(sseText(r, 'openai')), ctl, 25000, 20000)) out(ln);
-      } catch (e) { say('Grok failed: ' + e.message); }
-    }
-    if (s.gemini_api_key && sent.length - n0 < 8) {           // 2b. free Gemini rotation, streamed
-      const so = showOrder();
-      for (const m of so.order) {
-        const got = sent.length;
-        try {
-          const ctl = new AbortController();
-          const go = (think) => realFetch(G + m + ':streamGenerateContent?alt=sse', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': s.gemini_api_key },
-            body: JSON.stringify({ systemInstruction: { parts: [{ text: sh.system }] }, contents: [{ role: 'user', parts: [{ text: cont() }] }],
-              generationConfig: Object.assign({ temperature: 1.0, responseMimeType: 'application/json', maxOutputTokens: 16000 }, think ? { thinkingConfig: { thinkingLevel: 'low' } } : {}) }) });
-          const kill = setTimeout(() => ctl.abort(), 30000);
-          let r = await go(/^gemini-(3|4)/.test(m) && !/lite/.test(m));
-          if (r.status === 400) r = await go(false);
-          if (r.status === 503 || r.status === 500) { await new Promise(z => setTimeout(z, 2000)); r = await go(false); }   // Google busy: one more try
-          clearTimeout(kill);              // this model does not take the thinking setting: ask again without it
-          if (r.status === 429) { so.used(m); continue; }
-          if (!r.ok) throw new Error('Gemini ' + r.status);
-          for await (const ln of guarded(partsFrom(sseText(r, 'gemini')), ctl, 25000, 20000)) out(ln);
-        } catch (e) { say(m + ' failed: ' + e.message); }
-        if (sent.length - n0 >= 8) break;
+    // 3. the race: first brain with a real part wins
+    let win = null, firstPart = null;
+    if (racers.length) {
+      try { firstPart = await Promise.any(racers.map(r => r.first.then(v => { if (!win) win = r; return v; }))); } catch (e) {}
+      for (const r of racers) if (r !== win) try { r.ctl.abort(); } catch (e) {}
+      if (win) {
+        say('show brain: ' + win.name);
+        out(firstPart);
+        try { const it = await win.it; while (true) { const r = await it.next(); if (r.done) break; out(r.value); } }
+        catch (e) { say(win.name + ' failed: ' + e.message); }
       }
     }
-    if (sent.length - n0 < 8 && s.groq_api_key) {             // 3. backup
+    // 4. winner stopped early or nobody won: the next free Gemini models, one at a time, then Groq
+    const cont = () => user + '\n\nTHE SHOW ALREADY STARTED. You already said: ' + sent.map(p => p.text).join(' | ') + '\nCONTINUE from there, do not greet again, do not repeat.';
+    while (sent.length - n0 < 8 && gems.length) {
+      const m = gems.shift(), r = racer(m, (ctl) => geminiStream(m, sh.system, cont(), ctl).catch(e => { if (e.code === 429) so.used(m); throw e; }));
+      try { out(await r.first); const it = await r.it; while (true) { const x = await it.next(); if (x.done) break; out(x.value); } } catch (e) {}
+    }
+    if (sent.length - n0 < 8 && s.groq_api_key) {
       try { (pick(await groq(sh.system, cont(), true, 7000)).lines || []).forEach(out); } catch (e) { say('show backup failed: ' + e.message); }
     }
+    if (!sent.length) say('show failed: no brain answered. Check the keys under More > API key');
     return sent;
   }
   function streamResponse(run) {
@@ -169,7 +196,7 @@
   }
 
   // ---------------------------------------------------------------- answer the room's calls
-  async function handle(path, method, body) {
+  async function handle(path, method, body, query) {
     const s = S();
     if (path === '/' || path === '/health') return J({ status: 'ok', brain: 'phone', provider: 'phone' });
     if (path === '/settings') {
@@ -218,7 +245,63 @@
       const parts = await writeShow(String(body.ask || ''), emit); emit({ done: true, count: parts.length });
     });
     if (path === '/present') { const parts = []; await writeShow(String(body.ask || ''), (o) => o.line && parts.push(o.line)); return parts.length ? J({ lines: parts }) : J({ error: 'No brain wrote the show.' }, 500); }
-    return J({ error: 'Not on the phone yet: ' + path }, 404);     // /draw, /sculpt, /look, /picture: laptop only for now
+    if (path === '/draw') {                                    // PHONE_TV_V1: TV drawings on the phone (same drawing rules as Brain.py)
+      await promptsReady; const what = String(body.what || '').trim().slice(0, 200);
+      if (!what) return J({ error: 'nothing to draw' }, 400);
+      const ck = 'aiworld_draw_' + what.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 60);
+      try { const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && c.svg) return J(Object.assign({ by: 'saved drawing' }, c)); } catch (e) {}
+      const tries = [], user = 'Draw: ' + what;
+      if (s.gemini_api_key) for (const m of ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']) tries.push([m, () => gemini(m, P.draw, user, false, 8000)]);
+      if (s.groq_api_key) tries.push(['groq', () => groq(P.draw, user, false, 6000)]);
+      const why = [];
+      for (const [who, f] of tries) {
+        try {
+          const text = await f(), svg = cleanSvg(text), dm = /<desc>([\s\S]*?)<\/desc>/i.exec(text);
+          const out = { svg, desc: dm ? dm[1].replace(/<[^>]*>/g, '').trim().slice(0, 300) : '' };
+          try { localStorage.setItem(ck, JSON.stringify(out)); } catch (e) {}
+          return J(Object.assign({ by: who }, out));
+        } catch (e) { why.push(who + ': ' + e.message); }
+      }
+      say('drawing failed: ' + why.join(' | '));
+      return J({ error: 'No brain could draw it: ' + why.join(' | ') }, 500);
+    }
+    if (path === '/picture') {                                 // PHONE_TV_V1: a real photo from Wikipedia, like Brain.py
+      const q = String((new URLSearchParams(query || '')).get('q') || '').trim().slice(0, 120);
+      if (!q) return J({ error: 'no picture words' }, 400);
+      const H = { 'Api-User-Agent': 'AIWorld/1.0 (class project, Bridgewater State University)' };
+      try {
+        const sr = await realFetch('https://en.wikipedia.org/w/rest.php/v1/search/page?q=' + encodeURIComponent(q) + '&limit=5', { headers: H });
+        const pages = ((await sr.json()).pages) || [];
+        for (const pg of pages) {
+          if (!pg.key) continue;
+          const sm = await (await realFetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(pg.key), { headers: H })).json();
+          let img = (sm.originalimage || {}).source || (sm.thumbnail || {}).source;
+          if (!img || /\.svg$/i.test(img)) continue;
+          if (sm.thumbnail && (sm.originalimage || {}).width > 1600) img = sm.thumbnail.source;
+          const ir = await realFetch(img); if (!ir.ok) continue;
+          const blob = await ir.blob();
+          return new Response(blob, { status: 200, headers: { 'Content-Type': blob.type || 'image/jpeg', 'X-Picture-Title': encodeURIComponent(sm.title || q) } });
+        }
+        throw new Error('no photo found for ' + q);
+      } catch (e) { return J({ error: String(e.message || e) }, 404); }
+    }
+    return J({ error: 'Not on the phone yet: ' + path }, 404);     // /sculpt, /look: laptop only for now
+  }
+  function cleanSvg(text) {                                  // same as Brain.py clean_svg: only plain drawing shapes, nothing that can run
+    text = String(text || '').replace(/<think>[\s\S]*?<\/think>/g, '');
+    const m = /<svg[\s\S]*?<\/svg>/i.exec(text); if (!m) throw new Error('no <svg> in the answer');
+    const body = m[0], vb = /viewBox\s*=\s*"([\d.\s\-]+)"/.exec(body), out = [];
+    const OK = ['d', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height', 'x1', 'y1', 'x2', 'y2', 'points', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'fill-opacity', 'style'];
+    const re = new RegExp('<(' + (P.svg_tags || ['path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon']).join('|') + ')\\b([^>]*?)/?>', 'gi'); let el;
+    while ((el = re.exec(body))) {
+      const keep = []; const ar = /([a-zA-Z][a-zA-Z0-9\-]*)\s*=\s*"([^"]*)"/g; let a;
+      while ((a = ar.exec(el[2]))) { const k = a[1].toLowerCase(), v = a[2];
+        if (k.startsWith('on') || k.includes('href') || /url\(|javascript/i.test(v)) continue;
+        if (OK.includes(k)) keep.push(k + '="' + v.replace(/[<>]/g, '') + '"'); }
+      out.push('<' + el[1].toLowerCase() + ' ' + keep.join(' ') + '/>');
+    }
+    if (out.length < 3) throw new Error('drawing too empty');
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + (vb ? vb[1] : '0 0 400 300') + '">' + out.slice(0, 120).join('') + '</svg>';
   }
 
   window.fetch = function (input, init) {
@@ -228,7 +311,7 @@
     else if (url === 'brain') path = '/brain';
     if (path === null) return realFetch(input, init);
     let body = {}; try { body = init && init.body ? JSON.parse(init.body) : {}; } catch (e) {}
-    return handle(path, (init && init.method) || 'GET', body).catch(e => J({ error: String(e.message || e) }, 500));
+    return handle(path, (init && init.method) || 'GET', body, (url.split('?')[1] || '')).catch(e => J({ error: String(e.message || e) }, 500));
   };
   window.AIWorld = window.AIWorld || {};
   window.AIWorld.phone = true;
