@@ -52,7 +52,7 @@
   .pui-done { margin-top: 12px; width: 100%; height: 50px; border: 0; border-radius: 16px; background: rgba(118,118,128,.26); color: var(--blue); font-size: 17px; font-weight: 600; }
 
   /* small note when a brain fails and the next one takes over */
-  .pui-toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 10px); transform: translate(-50%, -80px); z-index: 10002; max-width: 80vw;
+  .pui-toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 54px); transform: translate(-50%, -140px); z-index: 10002; max-width: 80vw;
     padding: 9px 14px; border-radius: 999px; font-size: 13px; color: var(--ink); transition: transform .3s cubic-bezier(.32,.72,0,1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pui-toast.show { transform: translate(-50%, 0); }
   `;

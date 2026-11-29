@@ -145,6 +145,7 @@
           const kill = setTimeout(() => ctl.abort(), 30000);
           let r = await go(/^gemini-(3|4)/.test(m) && !/lite/.test(m));
           if (r.status === 400) r = await go(false);
+          if (r.status === 503 || r.status === 500) { await new Promise(z => setTimeout(z, 2000)); r = await go(false); }   // Google busy: one more try
           clearTimeout(kill);              // this model does not take the thinking setting: ask again without it
           if (r.status === 429) { so.used(m); continue; }
           if (!r.ok) throw new Error('Gemini ' + r.status);
