@@ -164,11 +164,17 @@
  ],
  "live_voices": [
   "Leda",
+  "Laomedeia",
+  "Sadachbia",
+  "Zephyr",
+  "Autonoe",
   "Aoede",
   "Kore",
-  "Zephyr",
+  "Despina",
   "Callirrhoe",
-  "Despina"
+  "Achird",
+  "Puck",
+  "Fenrir"
  ],
  "groq_models": [
   "openai/gpt-oss-120b",
