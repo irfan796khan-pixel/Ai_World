@@ -4372,6 +4372,9 @@ window.addEventListener('resize', () => {
   }
 
   // ---- her voice: 24 kHz PCM pieces, played back to back through VOICE.analyser (so the mouth moves with it)
+  // LIVE_VOICE_FIX_V1 (28 Nov): unb64 was deleted by mistake in "One ear" (dad74b3), so every audio piece from Gemini Live
+  // threw "unb64 is not defined": captions showed but her voice never played. Put back.
+  const unb64 = (str) => { const s = atob(str), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
   function playPcm(buf, rate) {
     if (GL.muteOld && performance.now() < GL.muteOldUntil) return;   // the rest of an answer you cut off: never play it
     GL.muteOld = false;
@@ -4414,7 +4417,8 @@ window.addEventListener('resize', () => {
         parameters: { type: 'OBJECT', properties: { question: { type: 'STRING', description: 'The full question, with what the person wants to know.' } }, required: ['question'] } },
     ];
     const t = [{ functionDeclarations: fns }];
-    if (!plain) t.push({ googleSearch: {} });
+    // LIVE_VOICE_FIX_V1: Google Search is not on the free Gemini tier: it made the first connection fail with "quota" every time,
+    // and the plain retry lost the wait-for-me timing. Search is left out.
     return t;
   }
   // HONEST_ACTIONS_V1: the tool answers only after her body has really done it, and says what is really on.
