@@ -1401,7 +1401,7 @@ def load_settings():
             data = json.load(f)
     except Exception:
         data = {}
-    for k in ("anthropic_api_key", "gemini_api_key", "vertex_api_key", "venice_api_key", "openrouter_api_key", "groq_api_key"):
+    for k in ("anthropic_api_key", "gemini_api_key", "vertex_api_key", "venice_api_key", "openrouter_api_key", "groq_api_key", "vercel_api_key"):
         if data.get(k):
             data[k] = clean_key(data[k])
     if data.get("anthropic_api_key"):
@@ -1424,6 +1424,10 @@ def load_settings():
         os.environ["OPENROUTER_MODEL"] = data["openrouter_model"]
     if data.get("groq_api_key"):                # GROQ_V1
         os.environ["GROQ_API_KEY"] = data["groq_api_key"]
+    if data.get("vercel_api_key"):              # VERCEL_GROK_V1
+        os.environ["VERCEL_API_KEY"] = data["vercel_api_key"]
+    if data.get("vercel_model"):
+        os.environ["VERCEL_MODEL"] = data["vercel_model"]
     if data.get("groq_model"):
         os.environ["GROQ_MODEL"] = data["groq_model"]
     if data.get("council_fast"):
@@ -1476,6 +1480,8 @@ def settings_view():
         "venice_model": os.getenv("VENICE_MODEL", "").strip() or "deepseek-v4-1-flash",
         "openrouter_key": os.getenv("OPENROUTER_API_KEY", ""),
         "openrouter_model": os.getenv("OPENROUTER_MODEL", "").strip() or OPENROUTER_MODELS[0],
+        "vercel_key": os.getenv("VERCEL_API_KEY", ""),      # VERCEL_GROK_V1
+        "vercel_model": os.getenv("VERCEL_MODEL", "").strip() or VERCEL_DEFAULT_MODEL,
         "groq_key": os.getenv("GROQ_API_KEY", ""),          # GROQ_V1
         "groq_model": groq_model(),
         "groq_models": GROQ_MODELS,
@@ -2372,6 +2378,27 @@ def gemini_stream_text(system, user, model, max_tokens=16000):
                         yield part["text"]
 
 
+# VERCEL_GROK_V1 (Imran, 28 Nov): the top "roast champion" (Grok) through Vercel AI Gateway, for presentations only.
+#   Vercel gives free users monthly free credit. If the credit is gone (402) or it fails, the free Gemini rotation takes over.
+VERCEL_URL = "https://ai-gateway.vercel.sh/v1/chat/completions"
+VERCEL_DEFAULT_MODEL = "spacexai/grok-4.7"
+
+
+def vercel_stream_text(system, user, max_tokens=8000):
+    key = os.getenv("VERCEL_API_KEY") or ""
+    model = os.getenv("VERCEL_MODEL", "").strip() or VERCEL_DEFAULT_MODEL
+    payload = {"model": model, "stream": True, "temperature": 1.0, "max_tokens": max_tokens,
+               "messages": [{"role": "system", "content": system + "\n\nReturn ONLY the JSON object."}, {"role": "user", "content": user}]}
+    req = urllib.request.Request(VERCEL_URL, data=json.dumps(payload).encode("utf-8"), method="POST",
+                                 headers={"Content-Type": "application/json", "Authorization": "Bearer " + key, "User-Agent": "AI-World/1.0"})
+    with urllib.request.urlopen(req, timeout=90) as res:
+        for d in _sse_json(res):
+            for ch in d.get("choices") or []:
+                piece = (ch.get("delta") or {}).get("content")
+                if piece:
+                    yield piece
+
+
 def mixed_show(source, ask, shelf, emit):
     system, user, fmt, shelf = make_show(source, "groq", ask, shelf, prompt_only=True)
     sent = []
@@ -2398,7 +2425,18 @@ def mixed_show(source, ask, shelf, emit):
     rest_user = user + ("\n\nTHE SHOW ALREADY STARTED. You already said these opening parts: " + said
                         + "\nCONTINUE from there: do not greet or open again, and do not repeat them." if said else "")
     n0 = len(sent)
-    if os.getenv("GEMINI_API_KEY"):             # 2. smarter model, streamed part by part (SMART_SHOW_V2: Gemini 4 Hydrogen first)
+    if os.getenv("VERCEL_API_KEY"):             # 2a. VERCEL_GROK_V1: the roast champion first, streamed part by part
+        got = len(sent)
+        try:
+            for ln in stream_line_objects(vercel_stream_text(system, rest_user)):
+                out(ln)
+            print("Show continued by Vercel (%s): %d parts." % (os.getenv("VERCEL_MODEL", "") or VERCEL_DEFAULT_MODEL, len(sent) - got))
+        except Exception as error:
+            print("Show by Vercel failed (%s): using free Gemini." % error)
+        if 0 < len(sent) - got < 3 or (len(sent) > got and len(sent) - n0 < 3):
+            said = " | ".join(p["text"] for p in sent)
+            rest_user = user + "\n\nTHE SHOW ALREADY STARTED. You already said: " + said + "\nCONTINUE from there, do not repeat."
+    if os.getenv("GEMINI_API_KEY") and len(sent) - n0 < 3:   # 2b. smarter free model, streamed part by part (SMART_SHOW_V2 + SHOW_ROTATE_V1)
         for model in show_model_order():        # SHOW_ROTATE_V1
             got = len(sent)
             try:
@@ -2854,6 +2892,15 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
             if payload.get("groq_model"):
                 data["groq_model"] = str(payload["groq_model"]).strip()
                 os.environ["GROQ_MODEL"] = data["groq_model"]
+            if "vercel_api_key" in payload:              # VERCEL_GROK_V1
+                data["vercel_api_key"] = clean_key(payload.get("vercel_api_key"))
+                if data["vercel_api_key"]:
+                    os.environ["VERCEL_API_KEY"] = data["vercel_api_key"]
+                else:
+                    os.environ.pop("VERCEL_API_KEY", None)
+            if payload.get("vercel_model"):
+                data["vercel_model"] = str(payload["vercel_model"]).strip()
+                os.environ["VERCEL_MODEL"] = data["vercel_model"]
             for k, env in LIVE_SETTING_ENV.items():     # GEMINI_LIVE_V1: live engine, live model, voice, think model
                 if payload.get(k):
                     data[k] = str(payload[k]).strip()

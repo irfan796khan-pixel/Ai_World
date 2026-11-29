@@ -3989,6 +3989,8 @@ controls.addEventListener('start', () => { CINE.userUntil = performance.now() + 
     +     '<div class="ak-chip" id="ak_gchip"><i></i><span>Not saved</span></div>'
     +     '<label for="ak_grkey" style="margin-top:14px">Groq key <span style="color:#8f96aa">· fast free backup</span></label>' + keyRow('ak_grkey', 'gsk_…')
     +     '<div class="ak-row" style="margin-top:8px;align-items:center"><div class="ak-chip" id="ak_grchip" style="margin-top:0"><i></i><span>Not saved</span></div><select id="ak_grmodel" title="Groq model" aria-label="Groq model" style="flex:1"></select></div>'
+    +     '<label for="ak_vckey" style="margin-top:14px">Vercel key <span style="color:#8f96aa">· Grok for presentations (monthly free credit)</span></label>' + keyRow('ak_vckey', 'Vercel AI Gateway key')
+    +     '<div class="ak-row" style="margin-top:8px;align-items:center"><div class="ak-chip" id="ak_vcchip" style="margin-top:0"><i></i><span>Not saved</span></div><input id="ak_vcmodel" type="text" autocomplete="off" spellcheck="false" placeholder="spacexai/grok-4.7" style="flex:1"></div>'
     +     '<label for="ak_orkey" style="margin-top:14px">OpenRouter key <span style="color:#8f96aa">· backup</span></label>' + keyRow('ak_orkey', 'sk-or-v1-…')
     +     '<div class="ak-chip" id="ak_ochip"><i></i><span>Not saved</span></div>'
     +     '<label for="ak_omodel" style="margin-top:14px">OpenRouter model</label>'
@@ -4013,6 +4015,7 @@ controls.addEventListener('start', () => { CINE.userUntil = performance.now() + 
     $('ak_gkey').value = j.gemini_key || '';
     chip('ak_gchip', j.gemini_key); chip('ak_ochip', j.openrouter_key);
     $('ak_grkey').value = j.groq_key || ''; chip('ak_grchip', j.groq_key);   // GROQ_V1
+    $('ak_vckey').value = j.vercel_key || ''; chip('ak_vcchip', j.vercel_key); $('ak_vcmodel').value = j.vercel_model || 'spacexai/grok-4.7';   // VERCEL_GROK_V1
     const opts = (el, list, cur) => { el.innerHTML = (list || [cur]).map(v => '<option value="' + v + '">' + v + '</option>').join(''); el.value = cur; };   // GEMINI_LIVE_V1
     opts($('ak_grmodel'), j.groq_models, j.groq_model || 'openai/gpt-oss-120b');
     $('ak_live').value = j.live_engine === 'old' ? 'old' : 'gemini'; opts($('ak_lmodel'), j.live_models, j.live_model || 'gemini-3.1-flash-live-preview'); opts($('ak_lvoice'), j.live_voices, j.live_voice || 'Leda');
@@ -4030,12 +4033,13 @@ controls.addEventListener('start', () => { CINE.userUntil = performance.now() + 
   $('ak_save').onclick = () => {
     const provider = $('ak_prov').value, council_fast = 'gemini', council_smart = 'gemini', gemini_api_key = $('ak_gkey').value.trim(), openrouter_api_key = $('ak_orkey').value.trim(), openrouter_model = $('ak_omodel').value.trim() || 'openrouter/free';
     const groq_api_key = $('ak_grkey').value.trim(), groq_model = $('ak_grmodel').value;   // GROQ_V1
+    const vercel_api_key = $('ak_vckey').value.trim(), vercel_model = $('ak_vcmodel').value.trim() || 'spacexai/grok-4.7';   // VERCEL_GROK_V1
     if (provider === 'groq' && !groq_api_key) { msg('Groq needs a Groq key.', 'err'); $('ak_grkey').focus(); return; }
     if (provider === 'openrouter' && !openrouter_api_key) { msg('OpenRouter needs an OpenRouter key.', 'err'); $('ak_orkey').focus(); return; }
     const live_engine = $('ak_live').value, live_model = $('ak_lmodel').value, live_voice = $('ak_lvoice').value;   // GEMINI_LIVE_V1
     if (live_engine === 'gemini' && !gemini_api_key) { msg('Gemini Live needs a Gemini key (or pick the Old engine).', 'err'); $('ak_gkey').focus(); return; }
     const sv = $('ak_save'); sv.disabled = true; sv.textContent = 'Saving…';
-    fetch(BRAIN_SET, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider, council_fast, council_smart, gemini_api_key, openrouter_api_key, openrouter_model, groq_api_key, groq_model, live_engine, live_model, live_voice }) })
+    fetch(BRAIN_SET, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider, council_fast, council_smart, gemini_api_key, openrouter_api_key, openrouter_model, groq_api_key, groq_model, vercel_api_key, vercel_model, live_engine, live_model, live_voice }) })
       .then(r => r.json()).then(j => { fill(j); msg('Saved ✓  ' + $('ak_msg').textContent, 'good'); })
       .catch(() => msg('Could not save: the brain is not running.', 'err'))
       .finally(() => { sv.disabled = false; sv.textContent = 'Save'; });
