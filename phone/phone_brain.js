@@ -418,7 +418,8 @@
       ws.onopen = () => ws.send(JSON.stringify({ setup: { model: 'models/' + (s.live_model || 'gemini-3.8-live'),
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: s.live_voice || 'Leda' } } } },
         systemInstruction: { parts: [{ text: 'You are only a voice actor. Every message is a line from a script. Say it out loud EXACTLY as written, '
-          + 'word for word, with natural feeling (sassy, funny, warm). Never add words, never answer it, never comment, never skip anything.' }] } } }));
+          + 'word for word, with natural feeling (sassy, funny, warm). Never add words, never answer it, never comment, never skip anything.'
+          + ((window.AIWorld && window.AIWorld.voicePace) === 'normal' ? '' : ' Read at a brisk, fast pace, like an excited host, with only short pauses.') }] } } }));   // VOICE_SPEED_V1
       ws.onmessage = async (ev) => {
         let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch (e) { return; }
         if (m.setupComplete) { clearTimeout(t); ok(ws); return; }
@@ -438,7 +439,8 @@
     for (let i = 0; i < pcm.length; i++) f[i] = pcm[i] / 32768;
     const buf = V.ctx.createBuffer(1, f.length, 24000); buf.copyToChannel(f, 0);
     const src = V.ctx.createBufferSource(); src.buffer = buf; src.connect(V.analyser);
-    GV.playAt = Math.max(V.ctx.currentTime + 0.03, GV.playAt); src.start(GV.playAt); GV.playAt += buf.duration;
+    const sp = (window.AIWorld && window.AIWorld.voiceSpeed) || 1; src.playbackRate.value = sp;   // VOICE_SPEED_V1
+    GV.playAt = Math.max(V.ctx.currentTime + 0.03, GV.playAt); src.start(GV.playAt); GV.playAt += buf.duration / sp;
     GV.srcs.push(src); src.onended = () => { GV.srcs = GV.srcs.filter(x => x !== src); };
     if (!job.started) { job.started = true; if (job.u.onstart) job.u.onstart({}); }
   }
@@ -468,7 +470,10 @@
     window.__androidStop = () => { for (const k in waiting) delete waiting[k]; window.AndroidTTS.stop(); };
   }
   const GSS = {
-    getVoices: () => [], speaking: false, pending: false,
+    getVoices: () => [],
+    // NO_CUT_V1: tell the page the truth, so it does not start the next line (and cut this one) while she is still talking
+    get speaking() { const V = gvCtx(); return !!(GV.cur || GV.srcs.length || (V && GV.playAt > V.ctx.currentTime)); },
+    get pending() { return GV.queue.length > 0; },
     speak(u) { if (!S().gemini_api_key) { if (window.__androidSpeak) window.__androidSpeak(u); else if (u.onend) u.onend({}); return; }
       GV.queue.push({ u, gen: GV.gen, started: false }); gvNext(); },
     cancel() { GV.gen++; GV.queue = []; if (GV.cur) { clearTimeout(GV.cur.timer); GV.cur = null; try { GV.ws && GV.ws.close(); } catch (e) {} }   // a half-read line must not leak into the next one
