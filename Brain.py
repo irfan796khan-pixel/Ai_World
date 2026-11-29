@@ -2077,6 +2077,11 @@ def model_text(provider, system, user, max_tokens=4000):
             payload.pop("response_format", None); payload.pop("venice_parameters", None)
             data = send_json(VENICE_URL, payload, headers, 300)
         return data["choices"][0]["message"].get("content") or ""
+    if provider == "groq":                      # PRESENT_FIX_V1: Groq can write shows too (free plan: 8K tokens a minute)
+        data = groq_send({"model": groq_model(), "temperature": 0.9, "max_tokens": min(max_tokens, 5000),
+                          "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                          "response_format": {"type": "json_object"}}, 120)
+        return re.sub(r"<think>.*?</think>", "", data["choices"][0]["message"].get("content") or "", flags=re.S).strip()
     if provider == "openrouter":
         payload = {"model": os.getenv("OPENROUTER_MODEL", "").strip() or OPENROUTER_MODELS[0], "temperature": 0.9, "max_tokens": max_tokens,
                    "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -2750,7 +2755,12 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
                 return
             provider = get_provider_for_web(payload.get("provider"))
             show = None
-            for p in ([provider, "openrouter"] if provider != "openrouter" else ["openrouter"]):   # COUNCIL_V1: no Ollama
+            # PRESENT_FIX_V1 (28 Nov): Gemini key first (fast, free), then the chosen brain, then free Groq, then free OpenRouter.
+            # Before, a "groq" brain fell through to Ollama (not running) and OpenRouter (used up), so no show was written.
+            order = (["gemini"] if os.getenv("GEMINI_API_KEY") else []) + [provider, "groq", "openrouter"]
+            order = [p for i, p in enumerate(order) if p not in order[:i]
+                     and not (p == "groq" and not os.getenv("GROQ_API_KEY")) and not (p == "openrouter" and not os.getenv("OPENROUTER_API_KEY"))]
+            for p in order:   # COUNCIL_V1: no Ollama
                 try:
                     show = make_show(source, p, str(payload.get("ask") or "")[:500], payload.get("shelf") or [])
                     print("Presentation written by %s: %d lines." % (p, len(show["lines"])))
