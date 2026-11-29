@@ -21,11 +21,15 @@ SPEED = [
     ("function animate() {\n  requestAnimationFrame(animate);",          # 30 frames a second is smooth on a phone and halves the work
      "let __lastFrame = 0;\nfunction animate(now) {\n  requestAnimationFrame(animate);\n  if (now && now - __lastFrame < 31) return; __lastFrame = now || 0;"),
 ]
+SPEED.append(("  voiceSel.options[0].textContent = 'Voice: Her voice' + (VS.engine === 'piper' ? down : '');",      # GEMINI_VOICE_V1: keep the phone label
+               "  if (voiceSel.options[0].value === 'studio') voiceSel.options[0].textContent = 'Voice: Her voice' + (VS.engine === 'piper' ? down : '');"))
+SPEED.append(("  if (VS.mode !== 'off') sayMain(v === 'vstudio'", "  if (VS.mode !== 'off' && !window.AIWorld.phone) sayMain(v === 'vstudio'"))   # no "Browser voice on." at start
+html = html.replace("</body>", '<script src="phone_ui.js"></script>\n</body>', 1) if "</body>" in html else html + '<script src="phone_ui.js"></script>'   # PHONE_UI_V1
 for a, b in SPEED:
     assert a in html, a
     html = html.replace(a, b, 1)
 open(os.path.join(WWW, "index.html"), "w", encoding="utf-8").write(html)
-for f in ["phone/phone_brain.js", "phone/prompts.json", "Girl_character_mixamo_packed.glb", "moves.json", "quick_replies.json", "roast_script.json"]:
+for f in ["phone/phone_brain.js", "phone/phone_ui.js", "phone/prompts.json", "Girl_character_mixamo_packed.glb", "moves.json", "quick_replies.json", "roast_script.json"]:
     src = os.path.join(ROOT, f)
     if os.path.exists(src):
         shutil.copy(src, os.path.join(WWW, os.path.basename(f)))

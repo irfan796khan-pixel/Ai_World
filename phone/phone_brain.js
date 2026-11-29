@@ -21,7 +21,7 @@
   const realFetch = window.fetch.bind(window);
   const J = (obj, status) => new Response(JSON.stringify(obj), { status: status || 200, headers: { 'Content-Type': 'application/json' } });
   const pick = (t) => { t = String(t || '').replace(/<think>[\s\S]*?<\/think>/g, ''); return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); };
-  const say = (msg) => console.log('[phone brain] ' + msg);
+  const say = (msg) => { console.log('[phone brain] ' + msg); if (/fail/.test(msg)) try { window.dispatchEvent(new CustomEvent('aiworld-note', { detail: msg })); } catch (e) {} };
 
   // ---------------------------------------------------------------- the AI services
   async function gemini(model, system, user, json, maxTok) {
@@ -56,6 +56,15 @@
         if (kind === 'gemini') for (const c of d.candidates || []) for (const p of (c.content || {}).parts || []) { if (p.text && !p.thought) yield p.text; }
         else for (const c of d.choices || []) { const t = (c.delta || {}).content; if (t) yield t; }
       }
+    }
+  }
+  // STALL_GUARD_V1 (Imran: "brain fail after line 3"): a stream that sends no new part for too long is cut, and the next brain takes over.
+  async function* guarded(gen, ctl, firstMs, gapMs) {
+    const it = gen[Symbol.asyncIterator](); let first = true;
+    while (true) {
+      let tm; const stall = new Promise((_, no) => { tm = setTimeout(() => { try { ctl.abort(); } catch (e) {} no(new Error('no new line for ' + Math.round((first ? firstMs : gapMs) / 1000) + ' s')); }, first ? firstMs : gapMs); });
+      let r; try { r = await Promise.race([it.next(), stall]); } finally { clearTimeout(tm); }
+      if (r.done) return; first = false; yield r.value;
     }
   }
   async function* partsFrom(pieces) {                    // {"lines":[{...},{...}]}: yield each part as soon as its } arrives
@@ -116,29 +125,35 @@
     const cont = () => sent.length ? user + '\n\nTHE SHOW ALREADY STARTED. You already said: ' + sent.map(p => p.text).join(' | ') + '\nCONTINUE from there, do not greet again, do not repeat.' : user;
     if (s.vercel_api_key) {                                   // 2a. Grok (roast champion) through Vercel
       try {
-        const r = await realFetch('https://ai-gateway.vercel.sh/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.vercel_api_key },
+        const ctl = new AbortController(), kill = setTimeout(() => ctl.abort(), 30000);
+        const r = await realFetch('https://ai-gateway.vercel.sh/v1/chat/completions', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.vercel_api_key },
           body: JSON.stringify({ model: s.vercel_model || P.vercel_model, stream: true, temperature: 1.0, max_tokens: 8000,
             messages: [{ role: 'system', content: sh.system + '\n\nReturn ONLY the JSON object.' }, { role: 'user', content: cont() }] }) });
-        if (!r.ok) throw new Error('Vercel ' + r.status);
-        for await (const ln of partsFrom(sseText(r, 'openai'))) out(ln);
+        clearTimeout(kill); if (!r.ok) throw new Error('Vercel ' + r.status);
+        for await (const ln of guarded(partsFrom(sseText(r, 'openai')), ctl, 25000, 20000)) out(ln);
       } catch (e) { say('Grok failed: ' + e.message); }
     }
-    if (s.gemini_api_key && sent.length - n0 < 3) {           // 2b. free Gemini rotation, streamed
+    if (s.gemini_api_key && sent.length - n0 < 8) {           // 2b. free Gemini rotation, streamed
       const so = showOrder();
       for (const m of so.order) {
         const got = sent.length;
         try {
-          const r = await realFetch(G + m + ':streamGenerateContent?alt=sse', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': s.gemini_api_key },
+          const ctl = new AbortController();
+          const go = (think) => realFetch(G + m + ':streamGenerateContent?alt=sse', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': s.gemini_api_key },
             body: JSON.stringify({ systemInstruction: { parts: [{ text: sh.system }] }, contents: [{ role: 'user', parts: [{ text: cont() }] }],
-              generationConfig: { temperature: 1.0, responseMimeType: 'application/json', maxOutputTokens: 16000 } }) });
+              generationConfig: Object.assign({ temperature: 1.0, responseMimeType: 'application/json', maxOutputTokens: 16000 }, think ? { thinkingConfig: { thinkingLevel: 'low' } } : {}) }) });
+          const kill = setTimeout(() => ctl.abort(), 30000);
+          let r = await go(/^gemini-(3|4)/.test(m) && !/lite/.test(m));
+          if (r.status === 400) r = await go(false);
+          clearTimeout(kill);              // this model does not take the thinking setting: ask again without it
           if (r.status === 429) { so.used(m); continue; }
           if (!r.ok) throw new Error('Gemini ' + r.status);
-          for await (const ln of partsFrom(sseText(r, 'gemini'))) out(ln);
+          for await (const ln of guarded(partsFrom(sseText(r, 'gemini')), ctl, 25000, 20000)) out(ln);
         } catch (e) { say(m + ' failed: ' + e.message); }
-        if (sent.length - got >= 3) break;
+        if (sent.length - n0 >= 8) break;
       }
     }
-    if (sent.length - n0 < 3 && s.groq_api_key) {             // 3. backup
+    if (sent.length - n0 < 8 && s.groq_api_key) {             // 3. backup
       try { (pick(await groq(sh.system, cont(), true, 7000)).lines || []).forEach(out); } catch (e) { say('show backup failed: ' + e.message); }
     }
     return sent;
@@ -217,20 +232,87 @@
   window.AIWorld = window.AIWorld || {};
   window.AIWorld.phone = true;
 
-  // ---------------------------------------------------------------- free phone voice for typed chat and presentations
-  // Android's own text-to-speech (through the app), shown to the page as the browser voice.
+  // ---------------------------------------------------------------- GEMINI_VOICE_V1: her Gemini Live voice (Leda) reads EVERYTHING
+  // Typed chat and presentations use the page's "browser voice" path; on the phone that path is answered here:
+  // one Gemini Live connection that only reads text out loud (Live voice = unlimited on the free key).
+  // If Gemini cannot be reached, Android's own voice speaks instead.
+  const GV = { ws: null, ready: null, queue: [], cur: null, srcs: [], playAt: 0, gen: 0 };
+  const unb64 = (str) => { const b = atob(str), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
+  function gvCtx() { try { if (typeof voiceCtx === 'function') voiceCtx(); } catch (e) {} return (typeof VOICE !== 'undefined' && VOICE.ctx) ? VOICE : null; }
+  function gvConnect() {
+    if (GV.ready) return GV.ready;
+    const s = S(); if (!s.gemini_api_key) return Promise.reject(new Error('no Gemini key'));
+    GV.ready = new Promise((ok, bad) => {
+      const ws = new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(s.gemini_api_key));
+      GV.ws = ws; const t = setTimeout(() => bad(new Error('Gemini voice timeout')), 12000);
+      ws.onopen = () => ws.send(JSON.stringify({ setup: { model: 'models/' + (s.live_model || 'gemini-3.8-live'),
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: s.live_voice || 'Leda' } } } },
+        systemInstruction: { parts: [{ text: 'You are only a voice actor. Every message is a line from a script. Say it out loud EXACTLY as written, '
+          + 'word for word, with natural feeling (sassy, funny, warm). Never add words, never answer it, never comment, never skip anything.' }] } } }));
+      ws.onmessage = async (ev) => {
+        let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch (e) { return; }
+        if (m.setupComplete) { clearTimeout(t); ok(ws); return; }
+        const sc = m.serverContent; if (!sc || !GV.cur) return;
+        for (const p of (sc.modelTurn && sc.modelTurn.parts) || []) if (p.inlineData && /audio\/pcm/.test(p.inlineData.mimeType)) gvPlay(p.inlineData.data, GV.cur);
+        if (sc.turnComplete) gvFinish(GV.cur);
+      };
+      const down = () => { clearTimeout(t); GV.ws = null; GV.ready = null; if (GV.cur) { const c = GV.cur; GV.cur = null; gvFallback(c); } };
+      ws.onerror = () => { down(); bad(new Error('Gemini voice error')); };
+      ws.onclose = down;
+    });
+    return GV.ready;
+  }
+  function gvPlay(b64, job) {
+    const V = gvCtx(); if (!V || job.gen !== GV.gen) return;
+    const pcm = new Int16Array(unb64(b64)), f = new Float32Array(pcm.length);
+    for (let i = 0; i < pcm.length; i++) f[i] = pcm[i] / 32768;
+    const buf = V.ctx.createBuffer(1, f.length, 24000); buf.copyToChannel(f, 0);
+    const src = V.ctx.createBufferSource(); src.buffer = buf; src.connect(V.analyser);
+    GV.playAt = Math.max(V.ctx.currentTime + 0.03, GV.playAt); src.start(GV.playAt); GV.playAt += buf.duration;
+    GV.srcs.push(src); src.onended = () => { GV.srcs = GV.srcs.filter(x => x !== src); };
+    if (!job.started) { job.started = true; if (job.u.onstart) job.u.onstart({}); }
+  }
+  function gvFinish(job) {
+    const V = gvCtx(); const left = V ? Math.max(0, GV.playAt - V.ctx.currentTime) : 0;
+    GV.cur = null;
+    setTimeout(() => { if (job.u.onend) job.u.onend({}); gvNext(); }, left * 1000 + 60);
+  }
+  function gvFallback(job) {                                // Gemini voice failed: Android voice reads this line
+    if (window.AndroidTTS && window.__androidSpeak) window.__androidSpeak(job.u); else if (job.u.onend) job.u.onend({});
+    gvNext();
+  }
+  async function gvNext() {
+    if (GV.cur || !GV.queue.length) return;
+    const job = GV.queue.shift(); GV.cur = job;
+    try {
+      const ws = await gvConnect();
+      job.timer = setTimeout(() => { if (GV.cur === job && !job.started) { GV.cur = null; gvFallback(job); } }, 9000);
+      ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: job.u.text }] }], turnComplete: true } }));
+    } catch (e) { say('Gemini voice: ' + e.message); GV.cur = null; gvFallback(job); }
+  }
+  // Android's own voice (backup), through the app
   if (window.AndroidTTS) {
     const waiting = {}; let n = 0;
     window.__ttsEvent = (id, ev) => { const u = waiting[id]; if (!u) return; if (ev === 'start' && u.onstart) u.onstart({}); if (ev === 'end') { delete waiting[id]; if (u.onend) u.onend({}); } };
-    window.SpeechSynthesisUtterance = function (text) { this.text = text; this.rate = 1; this.pitch = 1; };
-    window.speechSynthesis = { getVoices: () => [], speak(u) { const id = 'u' + (++n); waiting[id] = u; window.AndroidTTS.speak(id, u.text, u.rate || 1, u.pitch || 1); },
-      cancel() { for (const k in waiting) delete waiting[k]; window.AndroidTTS.stop(); }, speaking: false, pending: false };
+    window.__androidSpeak = (u) => { const id = 'u' + (++n); waiting[id] = u; window.AndroidTTS.speak(id, u.text, u.rate || 1, u.pitch || 1); };
+    window.__androidStop = () => { for (const k in waiting) delete waiting[k]; window.AndroidTTS.stop(); };
   }
+  const GSS = {
+    getVoices: () => [], speaking: false, pending: false,
+    speak(u) { if (!S().gemini_api_key) { if (window.__androidSpeak) window.__androidSpeak(u); else if (u.onend) u.onend({}); return; }
+      GV.queue.push({ u, gen: GV.gen, started: false }); gvNext(); },
+    cancel() { GV.gen++; GV.queue = []; if (GV.cur) { clearTimeout(GV.cur.timer); GV.cur = null; try { GV.ws && GV.ws.close(); } catch (e) {} }   // a half-read line must not leak into the next one
+       GV.srcs.forEach(x => { try { x.stop(); } catch (e) {} }); GV.srcs = []; GV.playAt = 0;
+      if (window.__androidStop) window.__androidStop(); }
+  };
+  // the browser's own speechSynthesis is read-only: put ours in its place this way
+  Object.defineProperty(window, 'speechSynthesis', { value: GSS, configurable: true, writable: true });
+  Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: function (text) { this.text = text; this.rate = 1; this.pitch = 1; }, configurable: true, writable: true });
   document.addEventListener('DOMContentLoaded', () => {
     const st = document.createElement('style'); st.textContent = '#ak_cchip{display:none!important}'; document.head.appendChild(st);   // no AI Council on the phone
     setTimeout(() => {                                       // phone: her voice = Gemini Live (Live chat) + phone voice for everything else
       const v = document.getElementById('voicesel');
-      if (v) { [...v.options].forEach(o => { if (!['browser', 'off'].includes(o.value)) o.remove(); }); v.value = 'browser'; v.options[0].textContent = 'Voice: Phone'; v.dispatchEvent(new Event('change')); }
+      if (v) { [...v.options].forEach(o => { if (!['browser', 'off'].includes(o.value)) o.remove(); }); v.value = 'browser'; v.options[0].textContent = 'Voice: Gemini (Leda)'; v.dispatchEvent(new Event('change')); }
       const s = S(); if (!s.gemini_api_key && !s.groq_api_key) { const b = document.getElementById('apikeybtn'); if (b) b.click(); }   // first start: open the key box
     }, 1500);
   });
