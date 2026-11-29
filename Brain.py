@@ -639,8 +639,10 @@ SHOW_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash"]   # SMART_SHOW_V2: newes
 #   each presentation starts with the NEXT smart model, so no single free limit runs out. A model that says
 #   "limit reached" (429) is skipped until midnight Pacific (when Google resets the free counts).
 #   Free limits on his "AI World Free" project: these four 20 a day each; the two Lite models 500 a day (last backups).
-SHOW_ROTATION = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash"]   # 29 Nov: 2.5 Flash was shut down 16 Oct 2026 (404)
-SHOW_BACKUPS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+# FUNNY_LITE_V1 (Imran, 29 Nov: "the smaller Gemini was funnier"): Flash-Lite writes the shows first (also 500 a day free
+# instead of 20); the big models are only backups. (2.5 Flash was shut down 16 Oct 2026.)
+SHOW_ROTATION = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+SHOW_BACKUPS = ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-4-hydrogen"]
 SHOW_STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_memory", "show_models.json")
 
 
