@@ -2181,7 +2181,7 @@ def clean_tv(tv, shelf):
     return None
 
 
-def make_show(source_text, provider, ask="", shelf=None):
+def make_show(source_text, provider, ask="", shelf=None, prompt_only=False):
     """PRESENT_V2 + NO_LIMITS_V1 + INVENT_SHOW_V1: she invents her own presentation from her story, with her smart TV."""
     import random
     shelf = [str(t)[:80] for t in (shelf or [])][:40]
@@ -2222,6 +2222,8 @@ def make_show(source_text, provider, ask="", shelf=None):
               + "\nMix them. Say something about what is on the TV in that part (\"look at this\", \"as you can see\")."
               + avoid
               + "\n\nReturn ONLY JSON: {\"lines\": [{\"action\": one of %s, \"mood\": one of %s, \"text\": \"...\", \"tv\": {...} or null}]}" % (PRESENT_ACTIONS, EMOTIONS))
+    if prompt_only:                                     # MIXED_SHOW_V1: the streaming show uses the same instructions
+        return system, ("The request: " + ask + "\n\n" if ask else "") + "These are the true facts about you:\n\n" + source_text, fmt, shelf
     text = model_text(provider, system, ("The request: " + ask + "\n\n" if ask else "") + "These are the true facts about you:\n\n" + source_text, 16000, smart=True)
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
     data = json.loads(text[text.find("{"): text.rfind("}") + 1])
@@ -2245,6 +2247,116 @@ def make_show(source_text, provider, ask="", shelf=None):
     remember_show(fmt, lines)
     print("Presentation format: %s (%s); %d of %d parts use the TV." % (fmt, opening, sum(1 for l in lines if l.get("tv")), len(lines)))
     return {"about": "Written by her brain just now", "sayAs": {"AI World": "A I World", "Ai_World": "A I World", "Brain.py": "Brain dot pie", "API": "A P I", "GitHub": "Git Hub", "qwen3:4b": "Qwen 3, 4 B", "Hunyuan3D": "Hunyuan 3 D", "Mixamo": "Mix a mo", "BSU": "B S U"}, "lines": lines}
+
+
+# ============================================================================
+# MIXED_SHOW_V1 (Imran, 28 Nov): "start with 1 or 2 lines from the cheap fast model, the rest from the smarter model".
+#   POST /present_stream sends one JSON line per part the moment it is ready:
+#     1. Groq writes the 2-line opening in about 1 s, so she starts talking at once.
+#     2. Gemini Flash (smarter) writes the rest and STREAMS it: each part is sent as soon as it is finished,
+#        so she never waits for the whole show (the whole show took 130 s).
+#     3. If Gemini fails or is silent for 60 s, Groq writes the rest. {"done": true} at the end.
+# ============================================================================
+def show_part(ln, shelf):
+    if not isinstance(ln, dict):
+        ln = {"text": str(ln)}
+    t = str(ln.get("text") or "").strip()
+    if not t:
+        return None
+    out = {"action": ln.get("action") if ln.get("action") in PRESENT_ACTIONS else "talk",
+           "mood": ln.get("mood") if ln.get("mood") in EMOTIONS else "amused", "text": t, "pause": 0.5}
+    tv = clean_tv(ln.get("tv"), shelf)
+    if tv:
+        out["tv"] = tv
+    return out
+
+
+def stream_line_objects(pieces):
+    """Reads streamed JSON text {"lines": [ {...}, {...} ]} and yields each part object as soon as its } arrives."""
+    buf, depth, in_str, esc, start = "", 0, False, False, None
+    for piece in pieces:
+        for ch in piece:
+            buf += ch
+            if in_str:
+                if esc: esc = False
+                elif ch == "\\": esc = True
+                elif ch == '"': in_str = False
+                continue
+            if ch == '"': in_str = True
+            elif ch in "{[":
+                depth += 1
+                if ch == "{" and depth == 3: start = len(buf) - 1
+            elif ch in "}]":
+                if ch == "}" and depth == 3 and start is not None:
+                    try:
+                        yield json.loads(buf[start:])
+                    except Exception:
+                        pass
+                    start = None
+                depth -= 1
+
+
+def gemini_stream_text(system, user, model, max_tokens=16000):
+    key = os.getenv("GEMINI_API_KEY") or ""
+    url = (GEMINI_URL % model).replace(":generateContent", ":streamGenerateContent?alt=sse")
+    payload = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
+               "generationConfig": {"temperature": 1.0, "responseMimeType": "application/json", "maxOutputTokens": max_tokens,
+                                    "thinkingConfig": {"thinkingLevel": "low"}}}
+    res = urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
+                                 headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST"), timeout=60)
+    with res:
+        for d in _sse_json(res):
+            for cand in d.get("candidates") or []:
+                for part in (cand.get("content") or {}).get("parts") or []:
+                    if part.get("text") and not part.get("thought"):
+                        yield part["text"]
+
+
+def mixed_show(source, ask, shelf, emit):
+    system, user, fmt, shelf = make_show(source, "groq", ask, shelf, prompt_only=True)
+    sent = []
+    def out(ln):
+        part = show_part(ln, shelf)
+        if part:
+            if not sent:
+                part["action"] = "wave"
+            sent.append(part); emit({"line": part})
+    opener_by = None
+    if os.getenv("GROQ_API_KEY"):
+        try:                                    # 1. fast opening
+            data = groq_send({"model": groq_model(), "temperature": 0.9, "max_tokens": 900, "response_format": {"type": "json_object"},
+                              "messages": [{"role": "system", "content": system + "\n\nRIGHT NOW write ONLY the first 2 parts: the opening hook "
+                                                                              "and the first roast. The rest of the show is written by someone else."},
+                                           {"role": "user", "content": user}]}, 20)
+            text = re.sub(r"<think>.*?</think>", "", data["choices"][0]["message"].get("content") or "", flags=re.S)
+            for ln in (json.loads(text[text.find("{"): text.rfind("}") + 1]).get("lines") or [])[:2]:
+                out(ln)
+            opener_by = "groq"
+        except Exception as error:
+            print("Show opening by Groq failed:", error)
+    said = " | ".join(p["text"] for p in sent)
+    rest_user = user + ("\n\nTHE SHOW ALREADY STARTED. You already said these opening parts: " + said
+                        + "\nCONTINUE from there: do not greet or open again, and do not repeat them." if said else "")
+    n0 = len(sent)
+    if os.getenv("GEMINI_API_KEY"):             # 2. smarter model, streamed part by part
+        try:
+            for ln in stream_line_objects(gemini_stream_text(system, rest_user, GEMINI_SMART)):
+                out(ln)
+        except Exception as error:
+            print("Show by Gemini stream failed:", error)
+    if len(sent) - n0 < 3 and os.getenv("GROQ_API_KEY"):   # 3. backup
+        try:
+            said = " | ".join(p["text"] for p in sent)
+            text = model_text("groq", system, user + ("\n\nTHE SHOW ALREADY STARTED. You already said: " + said
+                                                      + "\nCONTINUE from there, do not repeat." if said else ""), 7000)
+            for ln in json.loads(text[text.find("{"): text.rfind("}") + 1]).get("lines") or []:
+                out(ln)
+        except Exception as error:
+            print("Show backup by Groq failed:", error)
+    if sent:
+        remember_show(fmt, sent)
+    print("Mixed show: %d parts (opening %s, %d by Gemini)." % (len(sent), opener_by, len(sent) - n0))
+    return sent
 
 
 def get_provider_for_web(requested=None):
@@ -2607,7 +2719,7 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
     # a TV drawing, a hard question) made every other request wait, even the page's "are you there?" check every
     # 5 s, so the room showed "Brain: off" in the middle of talking. Chat requests that change her memory still go
     # one at a time (CHAT_LOCK), so her chat history and files never get mixed up.
-    PARALLEL = ("/judge", "/draw", "/think", "/present", "/settings", "/sculpt", "/look")
+    PARALLEL = ("/judge", "/draw", "/think", "/present", "/present_stream", "/settings", "/sculpt", "/look")
 
     def do_POST(self):
         if urlparse(self.path).path in self.PARALLEL:
@@ -2769,6 +2881,36 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
                       "animation": reply["animation"], "actions": reply.get("actions", [])})
             else:
                 line({"done": True, "error": "The brain is not answering right now."})
+            return
+        if path == "/present_stream":     # MIXED_SHOW_V1
+            try:
+                payload = self._read_json()
+            except ValueError as error:
+                self._send_json({"error": str(error)}, 400)
+                return
+            source = str(payload.get("text") or "").strip()
+            if len(source) < 200:
+                source = read_story()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS, GET")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+            self.end_headers()
+
+            def emit(obj):
+                try:
+                    self.wfile.write((json.dumps(obj) + "\n").encode("utf-8"))
+                    self.wfile.flush()
+                except Exception:
+                    pass
+            try:
+                parts = mixed_show(source, str(payload.get("ask") or "")[:500], payload.get("shelf") or [], emit)
+            except Exception as error:
+                print("present_stream failed:", error)
+                parts = []
+            emit({"done": True, "count": len(parts), "sayAs": {"AI World": "A I World", "Ai_World": "A I World", "Brain.py": "Brain dot pie", "API": "A P I", "GitHub": "Git Hub", "Hunyuan3D": "Hunyuan 3 D", "Mixamo": "Mix a mo", "BSU": "B S U"}})
             return
         if path == "/present":            # STORY_V1: write a presentation show from her story or a pasted text
             try:

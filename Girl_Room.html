@@ -1722,12 +1722,22 @@ async function runShow(file) {
   if (roastBtn) roastBtn.textContent = 'Stop';
   try { voiceCtx(); } catch (e) {}
   // SMART_TV_V1: a show with TV parts: she stands next to the TV, and every drawing / photo is fetched now
-  const useTV = lines.some(l => l.tv) && window.AIWorld.tv;
+  const useTV = (script.streaming || lines.some(l => l.tv)) && window.AIWorld.tv;   // MIXED_SHOW_V1: a streamed show stands by the TV
   if (useTV) lines.forEach(l => window.AIWorld.tv.prefetch(l.tv));
   window.AIWorld.stop(); window.AIWorld.act([{ walk: useTV ? window.AIWorld.tv.stage : 'center' }, { face: 'camera' }]);
   await waitS(1.2);
   if (useTV) await waitStill(12);
-  for (const l of lines) {
+  const fillers = ['Hold on, my smart brain is loading the good part.', 'Give me one second. Genius is buffering.', 'Wait for it. The next part is worth it.'];
+  for (let i = 0, waited = 0; ; i++) {
+    // MIXED_SHOW_V1: parts keep arriving while she talks; if the next one is not here yet, wait (with one joke if it takes a while)
+    let t0 = performance.now(), joked = false;
+    while (i >= lines.length && script.streaming && !script.done && my === SHOW.run) {
+      if (!joked && performance.now() - t0 > 3500) { joked = true; await sayMain(fillers[waited++ % fillers.length]); }
+      await waitS(0.15);
+    }
+    if (i >= lines.length) break;
+    const l = lines[i];
+    if (l.tv && useTV) window.AIWorld.tv.prefetch(l.tv);
     if (my !== SHOW.run) return;
     showAction(l.action);
     if (l.tv && useTV) {                                    // put this part's picture / drawing / slide on the TV, look at it, show both
@@ -1805,6 +1815,10 @@ async function presentText(text) {
   if (!window.AIWorld.brainUrl) { sayMain('I need my brain for that. Start me with the start button.'); return; }
   if (SHOW.on) { runShow(); return; }                    // asked again while presenting: stop
   const url = window.AIWorld.brainUrl.replace(/brain$/, 'present');
+  // MIXED_SHOW_V1: the fast model writes the opening, the smarter one streams the rest part by part; she starts at once
+  if (!window.AIWorld.noStream && text.length < 200) {
+    try { if (await presentStream(text)) return; } catch (e) { console.warn('streamed show failed, using the old one', e); }
+  }
   const think = ['Hold on. I am writing my presentation, and it is going to be better than yours.', 'Still thinking. Genius takes a minute.', 'Almost there. Adding the parts where I roast you.', 'Polishing the punchlines. Patience is a virtue, look it up.'];
   let n = 0; setMood('confused'); showBubble(think[0], 30);
   const tick = setInterval(() => { n++; showBubble(think[Math.min(n, think.length - 1)], 30); }, 12000);   // she may think for a while (up to 5 minutes)
@@ -1818,6 +1832,38 @@ async function presentText(text) {
   } catch (e) { clearInterval(tick); setMood('neutral'); console.warn('present failed', e); sayMain('My brain froze writing the presentation. Try again in a moment.'); }
 }
 window.AIWorld.presentText = presentText;
+async function presentStream(text) {
+  const url = window.AIWorld.brainUrl.replace(/brain$/, 'present_stream');
+  setMood('confused'); showBubble('Hold on. I am writing my presentation, and it is going to be better than yours.', 30);
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ask: text.slice(0, 500), shelf: SHELF.books.filter(b => b.kind === 'picture').map(b => b.title).slice(0, 40) }) });
+  if (!r.ok || !r.body) return false;
+  const script = { lines: [], sayAs: { 'AI World': 'A I World', 'Brain.py': 'Brain dot pie', 'API': 'A P I', 'GitHub': 'Git Hub', 'BSU': 'B S U' }, streaming: true, done: false };
+  const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '', started = false;
+  const spoken = (t) => { for (const k in script.sayAs) t = t.split(k).join(script.sayAs[k]); return t; };
+  window.AIWorld.lastShow = script;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const one = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+      if (!one) continue;
+      let m; try { m = JSON.parse(one); } catch (e) { continue; }
+      if (m.line) {
+        script.lines.push(m.line);
+        if (VS.mode === 'studio' && VS.ok !== false && started) { try { prepVoices(showSentences(m.line.text || '').map(spoken)); } catch (e) {} }
+        if (!started) { started = true; setMood('neutral'); runShow(script); }
+      }
+      if (m.done) { script.done = true; if (m.sayAs) Object.assign(script.sayAs, m.sayAs); }
+    }
+  }
+  script.done = true;
+  if (!started) { setMood('neutral'); return false; }
+  console.log('mixed show: ' + script.lines.length + ' parts');
+  return true;
+}
 // PRESENT_BUTTON_V1 (28 Nov): one click starts her full presentation, no need to say "present yourself"; click again to stop.
 { const pb = document.getElementById('presentbtn');
   if (pb) pb.onclick = () => { try { if (window.AIWorld.geminiLive && window.AIWorld.geminiLive.isOn()) window.AIWorld.geminiLive.bargeIn(); } catch (e) {}
