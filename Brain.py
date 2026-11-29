@@ -2783,7 +2783,8 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
             show = None
             # PRESENT_FIX_V1 (28 Nov): Gemini key first (fast, free), then the chosen brain, then free Groq, then free OpenRouter.
             # Before, a "groq" brain fell through to Ollama (not running) and OpenRouter (used up), so no show was written.
-            order = (["gemini"] if os.getenv("GEMINI_API_KEY") else []) + [provider, "groq", "openrouter"]
+            # LONG_SHOW_V1: Groq first: it writes a full 20+ part show in about 3 s (Gemini Flash took 130 s for the same).
+            order = ["groq"] + (["gemini"] if os.getenv("GEMINI_API_KEY") else []) + [provider, "openrouter"]
             order = [p for i, p in enumerate(order) if p not in order[:i]
                      and not (p == "groq" and not os.getenv("GROQ_API_KEY")) and not (p == "openrouter" and not os.getenv("OPENROUTER_API_KEY"))]
             for p in order:   # COUNCIL_V1: no Ollama
