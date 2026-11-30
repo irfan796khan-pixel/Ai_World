@@ -220,7 +220,7 @@ To add a clip: download it from Mixamo as FBX, bake it with the same method into
 
 ## AI moves (NVIDIA Kimodo) — `kimodo_moves.json`
 20 extra moves made by AI from text prompts with NVIDIA Kimodo (model Kimodo-SOMA-RP-v1, NVIDIA Open Model License, commercial use allowed), run free on the laptop GPU and moved onto her bones in Blender. Same format as `moves.json`, so the same blending plays them. Code: `KIMODO_CLIPS_V1` in Girl_Room.html.
-- While she stands idle, every 7 to 17 s she does a random idle variant (bored, tired, waiting, happy, relaxed, stretch). Each plays once and fades back, so she does not move the same way twice in a row.
+- Random idle variants are off: she does not start AI moves on her own. To turn them on, list names in `KCLIP.idleVariety` (then every 7 to 17 s she plays one once and fades back).
 - `AIWorld.playClip('laugh_01')` plays one on demand; `AIWorld.clips()` lists them. Brain animation names work too: `thumbs_up`, `facepalm`, `sad`, `angry`, `surprised`, `dance`, `stretch`, `bored`, `tired`, `waiting` (only when `ANIM_TO_ACTION` has no move with that name).
 - Moves: idle_bored/tired/waiting/happy/relaxed, stretch, walk_casual/tired/happy (in place), wave, shrug, facepalm, thumbsup, laugh, angry, surprised, sad, talk_gesture, sit_down, dance.
 - Fingers are not in these clips: they keep the curl from the Mixamo idle and follow the hand. `moves.json` is still needed (base idle, walking, running, talking, finger curl).

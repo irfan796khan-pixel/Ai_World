@@ -1319,11 +1319,11 @@ function smoothClips(clips) {
 fetch('moves.json').then(r => r.json()).then(j => { MOCAP.clips = smoothClips(j.clips); kimodoTryAdd(); if (loaded) prepareMocap(); }).catch(e => console.warn('moves.json not loaded — hand-made moves only', e));
 // KIMODO_CLIPS_V1: 20 extra moves made by AI (NVIDIA Kimodo, from text prompts) and baked in Blender into the same
 // format as moves.json (kimodo_moves.json). They play ONCE and fade back, so she never moves the same way twice:
-//   - while she stands idle, every 7 to 17 s she does a random idle variant (bored, tired, waiting, happy, relaxed, stretch)
+//   - random idle variants are OFF (Imran, 30 Nov): she does not start them on her own; put names in KCLIP.idleVariety to turn them on
 //   - AIWorld.playClip('laugh_01') plays one on demand; AIWorld.clips() lists them; brain animation names work too
 // Fingers are not in these clips: they keep the relaxed curl from the Mixamo idle and follow the hand.
 const KCLIP = { names: [], cur: null, last: '', next: 6, req: null, pending: null,
-  idleVariety: ['idle_bored_01', 'idle_tired_01', 'idle_waiting_01', 'idle_happy_01', 'idle_relaxed_01', 'stretch_01'],
+  idleVariety: [],                                       // e.g. ['idle_bored_01', 'idle_tired_01', 'stretch_01'] to let her do them on her own
   alias: { thumbs_up: 'thumbsup_01', thumbsup: 'thumbsup_01', facepalm: 'facepalm_01', laugh_hard: 'laugh_01', sad: 'sad_01', angry: 'angry_01',
            surprised: 'surprised_01', dance: 'dance_01', happy_dance: 'dance_01', stretch: 'stretch_01', yawn: 'stretch_01', sit_down: 'sit_down_01',
            talk_hands: 'talk_gesture_01', bored: 'idle_bored_01', tired: 'idle_tired_01', waiting: 'idle_waiting_01', impatient: 'idle_waiting_01' } };
