@@ -682,6 +682,7 @@ async function handleReply(r) {
     const a = ANIM_TO_ACTION[r.animation];
     if (a === 'nod' || a === 'shake' || a === 'shrug') gesture(a);
     else if (Array.isArray(a)) window.AIWorld.act(a);
+    else if (a === undefined && kimodoName(r.animation)) playClip(r.animation);   // KIMODO_CLIPS_V1
     else if (a === undefined) console.warn('AIWorld: no body move for animation "' + r.animation + '" yet');
   }
   if (r.audio) await speak(r.audio);
@@ -1315,7 +1316,76 @@ function smoothClips(clips) {
   }
   return clips;
 }
-fetch('moves.json').then(r => r.json()).then(j => { MOCAP.clips = smoothClips(j.clips); if (loaded) prepareMocap(); }).catch(e => console.warn('moves.json not loaded — hand-made moves only', e));
+fetch('moves.json').then(r => r.json()).then(j => { MOCAP.clips = smoothClips(j.clips); kimodoTryAdd(); if (loaded) prepareMocap(); }).catch(e => console.warn('moves.json not loaded — hand-made moves only', e));
+// KIMODO_CLIPS_V1: 20 extra moves made by AI (NVIDIA Kimodo, from text prompts) and baked in Blender into the same
+// format as moves.json (kimodo_moves.json). They play ONCE and fade back, so she never moves the same way twice:
+//   - while she stands idle, every 7 to 17 s she does a random idle variant (bored, tired, waiting, happy, relaxed, stretch)
+//   - AIWorld.playClip('laugh_01') plays one on demand; AIWorld.clips() lists them; brain animation names work too
+// Fingers are not in these clips: they keep the relaxed curl from the Mixamo idle and follow the hand.
+const KCLIP = { names: [], cur: null, last: '', next: 6, req: null, pending: null,
+  idleVariety: ['idle_bored_01', 'idle_tired_01', 'idle_waiting_01', 'idle_happy_01', 'idle_relaxed_01', 'stretch_01'],
+  alias: { thumbs_up: 'thumbsup_01', thumbsup: 'thumbsup_01', facepalm: 'facepalm_01', laugh_hard: 'laugh_01', sad: 'sad_01', angry: 'angry_01',
+           surprised: 'surprised_01', dance: 'dance_01', happy_dance: 'dance_01', stretch: 'stretch_01', yawn: 'stretch_01', sit_down: 'sit_down_01',
+           talk_hands: 'talk_gesture_01', bored: 'idle_bored_01', tired: 'idle_tired_01', waiting: 'idle_waiting_01', impatient: 'idle_waiting_01' } };
+fetch('kimodo_moves.json').then(r => r.ok ? r.json() : null).then(j => { if (!j || !j.clips) return; KCLIP.pending = j.clips; kimodoTryAdd(); })
+  .catch(e => console.warn('kimodo_moves.json not loaded — Mixamo clips only', e));
+function kimodoTryAdd() {
+  if (!KCLIP.pending || !MOCAP.clips || !MOCAP.clips.idle) return;
+  const idle = MOCAP.clips.idle, clips = KCLIP.pending; KCLIP.pending = null;
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+  for (const name in clips) {
+    const c = clips[name];
+    for (const key in idle.tracks) {                      // fingers: idle curl, carried by the hand
+      const f = /^(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)\d$/.exec(key);
+      if (!f || c.tracks[key]) continue;
+      const hk = f[1] + 'Hand', hTr = c.tracks[hk], hIdle = idle.tracks[hk];
+      if (!hTr || !hIdle) continue;
+      const rel = qa.fromArray(hIdle, 0).clone().invert().multiply(qb.fromArray(idle.tracks[key], 0));
+      const out = new Array(c.frames * 4);
+      for (let i = 0; i < c.frames; i++) { qa.fromArray(hTr, i * 4).multiply(rel).toArray(out, i * 4); }
+      c.tracks[key] = out;
+    }
+    MOCAP.clips['k_' + name] = c; KCLIP.names.push(name);
+    if (MOCAP.ready) MOCAP.layers['k_' + name] = { t: 0, w: 0, speed: 1 };
+  }
+  console.log('kimodo: ' + KCLIP.names.length + ' extra AI moves ready');
+}
+function kimodoName(n) {
+  if (!n) return null; n = String(n).toLowerCase().replace(/[\s-]+/g, '_');
+  if (KCLIP.names.includes(n)) return n;
+  if (KCLIP.names.includes(n + '_01')) return n + '_01';
+  return KCLIP.alias[n] && KCLIP.names.includes(KCLIP.alias[n]) ? KCLIP.alias[n] : null;
+}
+function playClip(name) {
+  const n = kimodoName(name); if (!n) { console.warn('AIWorld.playClip: no move called "' + name + '"'); return 0; }
+  KCLIP.req = n; return MOCAP.clips['k_' + n].duration;
+}
+// which AI move (if any) should play now; called from mocapTick with the clip it picked by itself
+function kimodoPick(t, want) {
+  if (!KCLIP.names.length) return want;
+  const free = want === 'idle';                           // not walking, turning, waving or talking
+  if (KCLIP.req && (free || want === 'talking')) {        // asked for: start now (a gesture may run over the talking)
+    const n = KCLIP.req; KCLIP.req = null;
+    if (MOCAP.layers['k_' + n]) { MOCAP.layers['k_' + n].t = 0; MOCAP.layers['k_' + n].w = Math.min(MOCAP.layers['k_' + n].w, 0.005); }
+    KCLIP.cur = { n, end: MOCAP.clips['k_' + n].duration - 0.45 }; KCLIP.last = n;
+  }
+  if (KCLIP.cur) {                                         // ends by the clip's own clock, so a slow frame rate never cuts it short
+    const L = MOCAP.layers['k_' + KCLIP.cur.n];
+    if (L && L.t < KCLIP.cur.end && (free || want === 'talking')) return 'k_' + KCLIP.cur.n;
+    KCLIP.cur = null; KCLIP.next = t + 7 + Math.random() * 10;
+  }
+  if (free && t > KCLIP.next) {
+    const pool = KCLIP.idleVariety.filter(n => n !== KCLIP.last && KCLIP.names.includes(n));
+    if (pool.length) {
+      const n = pool[Math.floor(Math.random() * pool.length)];
+      MOCAP.layers['k_' + n].t = 0;
+      KCLIP.cur = { n, end: MOCAP.clips['k_' + n].duration - 0.45 }; KCLIP.last = n;
+      return 'k_' + n;
+    }
+    KCLIP.next = t + 10;
+  }
+  return want;
+}
 const gl = (obj) => girl.quaternion.clone().invert().multiply(obj.getWorldQuaternion(new THREE.Quaternion()));
 function captureTPose() {
   girl.updateMatrixWorld(true);
@@ -1401,6 +1471,7 @@ function mocapTick(t, dt) {
   else if (turning) { want = 'walking'; speed = 0.85; }            // small steps while she turns on the spot
   else if (act.waving > 0) want = 'waving';
   else if (FX.talkW > 0.3) want = 'talking';          // stays on through the short pauses between sentences
+  want = kimodoPick(t, want);                         // KIMODO_CLIPS_V1: idle variety + asked-for AI moves
   if (want !== 'talking') MOCAP.talkOn = false;
   for (const k in MOCAP.layers) {
     const L = MOCAP.layers[k];
@@ -1472,6 +1543,8 @@ window.AIWorld = {
   speakLevel(v) { FX.extLevel = (v === null || v === undefined) ? null : clamp01(v); },   // if the voice plays somewhere else: feed loudness 0..1 each frame, null to stop
   talking: () => FX.talking || FX.level > 0.05,
   get moodStrength() { return MOOD_STRENGTH; }, set moodStrength(v) { MOOD_STRENGTH = Math.max(0, +v || 0); },
+  playClip,                   // AIWorld.playClip('laugh_01') — one of the AI moves in kimodo_moves.json (KIMODO_CLIPS_V1)
+  clips: () => KCLIP.names.slice(),
   reply: handleReply,         // AIWorld.reply({response, emotion:'amused', animation:'wave' | actions:[...], audio: blob})
   onFrame: []                 // push functions (t, dt) => {...} to run every frame
 };
