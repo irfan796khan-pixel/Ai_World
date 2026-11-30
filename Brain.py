@@ -1510,7 +1510,7 @@ def settings_view():
 # ============================================================================
 LIVE_MODELS = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"]   # 28 Nov: 3.8 Live = Unlimited requests/day on his free project   # 3.1 flash live = free tier on Google's pricing page
 LIVE_VOICES = ["Leda", "Laomedeia", "Sadachbia", "Zephyr", "Autonoe", "Aoede", "Kore", "Despina", "Callirrhoe", "Achird", "Puck", "Fenrir"]   # VOICE_MENU_V1: more voices (Google Live API list)
-LIVE_DEFAULTS = {"live_engine": "gemini", "live_model": LIVE_MODELS[0], "live_voice": "Leda"}
+LIVE_DEFAULTS = {"live_engine": "gemini", "live_model": LIVE_MODELS[0], "live_voice": "Laomedeia"}   # NATIVE_ACCENT_V1: one voice, native accent per language (see the page)
 LIVE_SETTING_ENV = {"live_engine": "LIVE_ENGINE", "live_model": "LIVE_MODEL", "live_voice": "LIVE_VOICE"}
 THINK_ORDER = ["gemini", "groq", "council", "openrouter"]   # GROQ_V1: free Groq right after Gemini   # GEMINI_ONLY_V1: Gemini key first (fastest), then Gemini through AI Council Chat, then free OpenRouter. Was: council first   # COUNCIL_V1 (Imran, 27 Nov): hard questions go to the smart council brain (Claude by default), free OpenRouter if it is closed
 AUTH_TOKEN_URLS = [("v1beta", "https://generativelanguage.googleapis.com/v1beta/auth_tokens"),
