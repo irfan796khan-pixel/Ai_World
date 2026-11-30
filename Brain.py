@@ -2564,11 +2564,33 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         return
 
+    # LOCAL_ONLY_V1: only a page opened from this same computer (localhost) may read the brain's answers.
+    # Before, any website open in the browser could read the saved API keys from /settings.
+    def _local_page(self):
+        origin = self.headers.get("Origin", "")
+        host = (urlparse(origin).hostname or "") if origin else ""
+        return origin if host in ("localhost", "127.0.0.1", "::1") else ""
+
+    def _local_caller(self):
+        return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+    def _keys_allowed(self):
+        """The saved keys may be read or changed only from this computer, and never by another website."""
+        if not self._local_caller():
+            return False
+        return not self.headers.get("Origin") or bool(self._local_page())
+
+    def _cors(self):
+        origin = self._local_page()
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+
     def _send_json(self, payload, status=200):
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._cors()
         self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS, GET")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
         self.send_header("Content-Length", str(len(body)))
@@ -2593,6 +2615,9 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
         if path in ("/", "/health"):
             self._send_json({"status": "ok", "brain": "Hugh Mann", "provider": get_provider_for_web()})
         elif path == "/settings":
+            if not self._keys_allowed():
+                self._send_json({"error": "Settings can only be opened from this computer."}, 403)
+                return
             self._send_json(settings_view())
         elif path == "/picture":           # SMART_TV_V1: a real photo for her TV
             from urllib.parse import parse_qs
@@ -2602,7 +2627,7 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
                 print("TV picture: %s -> %s" % (q, title))
                 self.send_response(200)
                 self.send_header("Content-Type", ctype)
-                self.send_header("Access-Control-Allow-Origin", "*")
+                self._cors()
                 self.send_header("Access-Control-Expose-Headers", "X-Picture-Title")
                 self.send_header("X-Picture-Title", urllib.parse.quote(title))
                 self.send_header("Content-Length", str(len(data)))
@@ -2629,6 +2654,9 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
     def _do_post(self):
         path = urlparse(self.path).path
         if path == "/settings":            # API_KEY_V1: save key / brain choice from the room
+            if not self._keys_allowed():
+                self._send_json({"error": "Settings can only be changed from this computer."}, 403)
+                return
             try:
                 payload = self._read_json()
             except ValueError as error:
@@ -2752,7 +2780,7 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self._cors()
             self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS, GET")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
             self.end_headers()
@@ -2787,7 +2815,7 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self._cors()
             self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS, GET")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
             self.end_headers()

@@ -1381,6 +1381,7 @@ function mocapTick(t, dt) {
 // 4. HOOK FOR PARTNERS (brain / voice / face) — use window.AIWorld
 // ============================================================================
 window.AIWorld = {
+  phone: !!(window.AIWorld && window.AIWorld.phone),   // PHONE_FLAG_V1: phone_brain.js sets this before the page; keep it
   ready: false,
   idle: true,                 // set false to stop the built-in breathing/blink
   THREE, scene, camera, renderer, controls, room, girl, bones, morphMeshes, ROOM_SPOTS,
@@ -4529,6 +4530,11 @@ window.addEventListener('resize', () => {
     note(text) {                                          // TV_AWARE_V1: tell her something without asking for an answer
       if (!(GL.on && GL.ready && GL.ws && GL.ws.readyState === 1)) return false;
       GL.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: String(text).slice(0, 600) }] }], turnComplete: false } }));
+      return true;
+    },
+    aside(text) {                                         // ASIDE_V1: tell her something AND have her answer it now (same way as her greeting)
+      if (!(GL.on && GL.ready && GL.ws && GL.ws.readyState === 1)) return false;
+      GL.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: String(text).slice(0, 600) }] }], turnComplete: true } }));
       return true;
     } };
 })();
