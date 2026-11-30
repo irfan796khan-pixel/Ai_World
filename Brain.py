@@ -1269,6 +1269,17 @@ def load_settings():
         os.environ["COUNCIL_FAST"] = data["council_fast"]
     if data.get("council_smart"):
         os.environ["COUNCIL_SMART"] = data["council_smart"]
+    # LAOMEDEIA_LAPTOP_V1 (Imran, 30 Nov: "Laomedeia voice, put it for the laptop too"): once, an old saved Leda
+    # (or no saved voice) becomes Laomedeia, same as the phone app. A voice he picks later in the menu is kept.
+    if not data.get("voice_laomedeia"):
+        data["voice_laomedeia"] = True
+        if not data.get("live_voice") or data.get("live_voice") == "Leda":
+            data["live_voice"] = "Laomedeia"
+        if os.path.exists(SETTINGS_FILE):
+            try:
+                save_settings(data)
+            except Exception as e:
+                print("could not save the Laomedeia voice switch:", e)
     for k, env in LIVE_SETTING_ENV.items():    # GEMINI_LIVE_V1
         if data.get(k):
             os.environ[env] = str(data[k])
