@@ -10,11 +10,13 @@
   const MEM = 'aiworld_phone_memory';
   const DEF = { provider: 'council', gemini_api_key: '', groq_api_key: '', vercel_api_key: '', openrouter_api_key: '',
     openrouter_model: 'openrouter/free', groq_model: 'openai/gpt-oss-120b', vercel_model: '', gemini_model: 'gemini-3.5-flash-lite',
-    live_engine: 'gemini', live_model: 'gemini-3.8-live', live_voice: 'Leda' };
+    live_engine: 'gemini', live_model: 'gemini-3.8-live', live_voice: 'Laomedeia' };   // NATIVE_ACCENT_V1: Laomedeia (upbeat) is her voice
   let P = null;                                            // prompts.json
   const promptsReady = fetch('prompts.json').then(r => r.json()).then(j => { P = j; return j; });
   const S = () => { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch (e) { return Object.assign({}, DEF); } };
   const save = (o) => { try { localStorage.setItem(STORE, JSON.stringify(o)); } catch (e) {} };
+  try { if (!localStorage.getItem('aiworld_voice_laomedeia')) {     // NATIVE_ACCENT_V1: once, the old saved Leda becomes Laomedeia (Imran's pick)
+    localStorage.setItem('aiworld_voice_laomedeia', '1'); const o = S(); if (!o.live_voice || o.live_voice === 'Leda') { o.live_voice = 'Laomedeia'; save(o); } } } catch (e) {}
   const mem = () => { try { return JSON.parse(localStorage.getItem(MEM) || '[]'); } catch (e) { return []; } };
   const remember = (role, content) => { const m = mem(); m.push({ role, content: String(content).slice(0, 1500) }); try { localStorage.setItem(MEM, JSON.stringify(m.slice(-24))); } catch (e) {} };
   const G = 'https://generativelanguage.googleapis.com/v1beta/models/';
@@ -253,7 +255,7 @@
       await promptsReady;
       if (!s.gemini_api_key) return J({ error: 'Put your Gemini key in the API key box first.' }, 400);
       const hist = mem().slice(-10).map(m => (m.role === 'user' ? 'He: ' : 'You: ') + m.content).join('\n');
-      return J({ token: 'phone', key: s.gemini_api_key, api_version: 'v1beta', model: s.live_model || P.live_models[0], voice: s.live_voice || 'Leda',
+      return J({ token: 'phone', key: s.gemini_api_key, api_version: 'v1beta', model: s.live_model || P.live_models[0], voice: s.live_voice || 'Laomedeia',
         system: P.live_system + (hist ? '\n\nWHAT YOU TWO SAID LAST TIME:\n' + hist : '') + (body && body.context ? '\n\nRIGHT NOW: ' + JSON.stringify(body.context) : ''),
         emotions: P.emotions, actions: P.room_actions });
     }
@@ -416,9 +418,10 @@
       const ws = new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(s.gemini_api_key));
       GV.ws = ws; const t = setTimeout(() => bad(new Error('Gemini voice timeout')), 12000);
       ws.onopen = () => ws.send(JSON.stringify({ setup: { model: 'models/' + (s.live_model || 'gemini-3.8-live'),
-        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: s.live_voice || 'Leda' } } } },
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: s.live_voice || 'Laomedeia' } } } },
         systemInstruction: { parts: [{ text: 'You are only a voice actor. Every message is a line from a script. Say it out loud EXACTLY as written, '
-          + 'word for word, with natural feeling (sassy, funny, warm). Never add words, never answer it, never comment, never skip anything.'
+          + 'word for word, with natural feeling (sassy, funny, warm). Never add words, never answer it, never comment, never skip anything. '
+          + 'Never translate a line: read it in the language it is written in. NATIVE_ACCENT_V1: speak every language like a born native speaker of it, never with an English accent: Hindi like a young woman from Delhi (natural Hindustani, everyday words, not textbook Sanskrit words), Pashto like a native Pashtun from Peshawar (Peshawar Pashto only, not Kabul or Kandahar Pashto, not Urdu or Persian), Urdu like someone from Lahore or Karachi, Spanish like a native Latin American speaker (Mexican style), English in your normal American voice. Hinglish (Hindi and English mixed) sounds like a Delhi girl talking to friends.'
           + ((window.AIWorld && window.AIWorld.voicePace) === 'normal' ? '' : ' Read at a brisk, fast pace, like an excited host, with only short pauses.') }] } } }));   // VOICE_SPEED_V1
       ws.onmessage = async (ev) => {
         let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch (e) { return; }
@@ -489,7 +492,7 @@
     Kore: 'firm', Despina: 'smooth', Callirrhoe: 'easy-going', Achird: 'friendly', Puck: 'upbeat, male', Fenrir: 'excitable, male' };
   const SPEEDS = [[1, 'normal'], [1.15, 'fast'], [1.3, 'faster']];
   function voiceMenu(v) {
-    const s = S(), cur = s.live_voice || 'Leda', sp = (window.AIWorld && window.AIWorld.voiceSpeed) || 1;
+    const s = S(), cur = s.live_voice || 'Laomedeia', sp = (window.AIWorld && window.AIWorld.voiceSpeed) || 1;
     const spName = (SPEEDS.find(x => Math.abs(x[0] - sp) < 0.01) || [sp, sp + 'x'])[1];
     const off = v.value === 'off', android = s.phone_voice === 'android';
     v.innerHTML = '';

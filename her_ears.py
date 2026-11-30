@@ -6,12 +6,14 @@ browser's own speech recognition, which mishears a lot. This small server does o
   - GET /health -> 200 when the model is loaded (503 while it loads)
   - page_server.py sends Live chat speech here first (VoiceStudio only if this is not running).
   - The page finds where you start and stop talking with Silero VAD, then sends only your words here.
-  - Model: openai/whisper-large-v3-turbo, about 1.6 GB of GPU memory in fp16. English by default.
+  - Model: openai/whisper-large-v3-turbo, about 1.6 GB of GPU memory in fp16.
+  - MULTI_LANG_V1 (29 Nov): any language by default. Whisper finds the language itself ("auto"); the page can pin one
+    with the form field "language" (en, hi, ur, es...). The answer also says which language was heard: {"text", "language"}.
 
 Setup once: double-click setup_her_ears.bat (makes ears_env/, installs PyTorch for NVIDIA + transformers, downloads the model).
 Run:        ears_env\\Scripts\\python her_ears.py          (run_girl_room.bat starts it by itself)
 Test:       ears_env\\Scripts\\python her_ears.py --test some.wav
-Settings (environment): HER_EARS_MODEL (default openai/whisper-large-v3-turbo), HER_EARS_LANG (default en; "auto" = any language),
+Settings (environment): HER_EARS_MODEL (default openai/whisper-large-v3-turbo), HER_EARS_LANG (default auto = any language; or en, hi, ur...),
                         HER_EARS_PORT (default 3902)
 """
 import argparse
@@ -29,7 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.getenv("HER_EARS_PORT", "3902"))
 MODEL_ID = os.getenv("HER_EARS_MODEL", "openai/whisper-large-v3-turbo")
-LANG = os.getenv("HER_EARS_LANG", "en")
+LANG = os.getenv("HER_EARS_LANG", "auto")   # MULTI_LANG_V1: was "en", which turned other languages into wrong English
 STATE = {"model": None, "proc": None, "device": None, "dtype": None, "error": None, "ready": False, "heard": 0}
 LOCK = threading.Lock()          # one clip at a time on the GPU
 
@@ -53,7 +55,7 @@ def load_model():
     model = WhisperForConditionalGeneration.from_pretrained(MODEL_ID).to(dev, dtype).eval()
     STATE.update(model=model, proc=proc, device=dev, dtype=dtype, ready=True)
     log("ready in %.0f s" % (time.time() - t))
-    transcribe([0.0] * 16000)    # warm up the GPU so the first real line is quick
+    transcribe([0.01] * 16000)   # warm up the GPU so the first real line is quick
 
 
 def to_f32(wav_bytes):
@@ -73,34 +75,47 @@ def to_f32(wav_bytes):
     return x
 
 
-def transcribe(audio):
+LANG_TOKEN = re.compile(r"<\|([a-z]{2,3}|haw|yue)\|>")
+
+
+def transcribe(audio, lang=None):
+    """-> (text, language). lang: None / "auto" = Whisper finds it, else a code like "en" or "hi"."""
     import numpy as np
     import torch
     x = np.asarray(audio, dtype=np.float32)
     if len(x) < 1600 or float(np.sqrt(np.mean(x * x))) < 0.002:   # under 0.1 s or near silence: nothing said
-        return ""
+        return "", ""
     proc, model = STATE["proc"], STATE["model"]
     feats = proc(x, sampling_rate=16000, return_tensors="pt").input_features.to(STATE["device"], STATE["dtype"])
     kw = {}
     if getattr(model.generation_config, "is_multilingual", True):   # English-only models take no language / task
         kw["task"] = "transcribe"
-        if LANG and LANG != "auto":
-            kw["language"] = LANG
+        lang = (lang or LANG or "auto").strip().lower()
+        if lang and lang != "auto":
+            kw["language"] = lang
     with LOCK, torch.inference_mode():
         ids = model.generate(feats, **kw)
     text = proc.batch_decode(ids, skip_special_tokens=True)[0].strip()
-    return "" if JUNK.match(text) else text
+    m = LANG_TOKEN.search(proc.batch_decode(ids, skip_special_tokens=False)[0])   # the language Whisper heard
+    return ("" if JUNK.match(text) else text), (m.group(1) if m else "")
 
 
 def file_from_request(handler, body):
+    """-> (wav bytes, language from the form or "")."""
     ctype = handler.headers.get("Content-Type", "")
     if ctype.startswith("multipart/form-data"):
         msg = BytesParser(policy=email_policy).parsebytes(b"Content-Type: " + ctype.encode() + b"\r\n\r\n" + body)
+        wav, lang = None, ""
         for part in msg.iter_parts():
-            if part.get_param("name", header="content-disposition") == "file":
-                return part.get_payload(decode=True)
-        raise ValueError("no 'file' field in the form")
-    return body          # plain WAV body also works
+            name = part.get_param("name", header="content-disposition")
+            if name == "file":
+                wav = part.get_payload(decode=True)
+            elif name == "language":
+                lang = (part.get_payload(decode=True) or b"").decode("utf-8", "ignore").strip()
+        if wav is None:
+            raise ValueError("no 'file' field in the form")
+        return wav, lang
+    return body, ""      # plain WAV body also works
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -131,10 +146,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             body = self.rfile.read(int(self.headers.get("Content-Length", "0") or 0))
             t = time.time()
-            text = transcribe(to_f32(file_from_request(self, body)))
+            wav, lang = file_from_request(self, body)
+            text, heard_lang = transcribe(to_f32(wav), lang)
             STATE["heard"] += 1
-            log("heard in %.2f s: %s" % (time.time() - t, text or "(nothing)"))
-            self._send(200, {"text": text})
+            log("heard in %.2f s [%s]: %s" % (time.time() - t, heard_lang or "?", text or "(nothing)"))
+            self._send(200, {"text": text, "language": heard_lang})
         except Exception as e:
             log("error:", e)
             self._send(500, {"error": str(e)})
@@ -149,7 +165,8 @@ def main():
         if a.test:
             with open(a.test, "rb") as f:
                 t = time.time()
-                print("TEXT:", transcribe(to_f32(f.read())), "(%.2f s)" % (time.time() - t))
+                text, lang = transcribe(to_f32(f.read()))
+                print("TEXT:", text, "LANGUAGE:", lang, "(%.2f s)" % (time.time() - t))
         print("Her ears work.")
         return
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)

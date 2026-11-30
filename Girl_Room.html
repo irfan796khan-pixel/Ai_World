@@ -2148,7 +2148,10 @@ function gestureTick(t, dt) {
 //   -> hear(text): quick reply or brain -> her voice + face + moves.
 //   No VoiceStudio? It falls back to the browser's own speech recognition (Chrome / Edge).
 //   While she talks the mic is ignored (so she does not hear herself), unless AIWorld.live.bargeIn = true.
-const LIVE = { on: false, mode: null, vad: null, rec: null, busy: false, quietUntil: 0, bargeIn: true, lang: 'en', parts: [], joinTimer: 0,
+const LIVE = { on: false, mode: null, vad: null, rec: null, busy: false, quietUntil: 0, bargeIn: true, parts: [], joinTimer: 0, heardLang: '',
+  // MULTI_LANG_V1 (29 Nov): 'auto' = any language (was 'en', which turned Hindi, Urdu, Spanish... into wrong English words).
+  // Pin one in the console: AIWorld.live.lang = 'hi'  (back: AIWorld.live.lang = 'auto'). Kept in this browser.
+  lang: (() => { try { return localStorage.getItem('aiworld_live_lang') || 'auto'; } catch (e) { return 'auto'; } })(),
   wait: (() => { try { const v = parseFloat(localStorage.getItem('aiworld_live_wait2')); return v >= 0.3 && v <= 6 ? v : 1.2; } catch (e) { return 1.2; } })(),   // SMART_WAIT_V1: 1.2 s, was 4 s   // WAIT_FOR_ME_V1   // LISTEN_WHILE_TALK_V1: she keeps listening while she talks
   sttUrl: 'v1/audio/transcriptions', model: 'whisper-1', heard: [] };
 const liveEl = document.getElementById('live');
@@ -2172,7 +2175,8 @@ async function whisper(f32) {                 // VoiceStudio speech-to-text (Ope
   const fd = new FormData(); fd.append('file', wavBlob(f32, 16000), 'speech.wav'); fd.append('model', LIVE.model); fd.append('language', LIVE.lang); fd.append('response_format', 'json');
   const r = await fetch(LIVE.sttUrl, { method: 'POST', headers: { Authorization: 'Bearer local' }, body: fd });
   if (!r.ok) throw new Error('transcription ' + r.status + ': ' + (await r.text()).slice(0, 200));
-  const j = await r.json(); return String(j.text || '').trim();
+  const j = await r.json(); if (j.language) LIVE.heardLang = String(j.language);   // MULTI_LANG_V1: the language Whisper heard
+  return String(j.text || '').trim();
 }
 // ONE_EAR_V1: the mic hears everything, her voice and yours. Every word she says is remembered (in order, for 30 s).
 // What the mic hears is cleaned: her words are taken out, only the words that are NOT hers are kept.
@@ -2182,18 +2186,29 @@ async function whisper(f32) {                 // VoiceStudio speech-to-text (Ope
 // Console: AIWorld.echo.log() shows what was heard and what was kept.
 const ECHO = { words: [], lastTalk: 0, dropped: 0, trimmed: 0, last: [] };
 const FILLER = /^(um+|uh+|hmm+|ah+|oh|eh|the|a|an|and|so|like|okay|ok|yeah|but|i|you|it|is)$/;
-function herWords(text) { const now = Date.now(); for (const w of norm(text).split(' ')) if (w) ECHO.words.push({ w, t: now }); ECHO.words = ECHO.words.filter(x => now - x.t < 30000).slice(-500); }
+// HEAR_FIX_V1 (29 Nov): norm() keeps only a-z, so Hindi, Urdu, Arabic... words became empty and were thrown away
+// ("she does not hear me"). This one keeps letters and numbers of every language.
+const normU = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+function herWords(text) { const now = Date.now(); for (const w of normU(text).split(' ')) if (w) ECHO.words.push({ w, t: now }); ECHO.words = ECHO.words.filter(x => now - x.t < 20000).slice(-400); }
 function herSaid(text) { herWords(text); }
 window.AIWorld.onFrame.push(() => { if (sheTalks()) ECHO.lastTalk = Date.now(); });
 function stripHer(text) {
-  const now = Date.now(), hw = norm(text).split(' ').filter(Boolean), n = hw.length;
-  if (!n) return '';
-  const her = ECHO.words.filter(x => now - x.t < 30000).map(x => x.w);
+  const now = Date.now(), hw = normU(text).split(' ').filter(Boolean), n = hw.length;
+  if (!n) return text;                                                    // HEAR_FIX_V1: nothing to compare: keep what he said
+  const recent = now - ECHO.lastTalk < 5000;
+  if (!recent) return text;                                               // HEAR_FIX_V1: she was quiet: it can not be her echo, keep every word
+  const her = ECHO.words.filter(x => now - x.t < 20000).map(x => x.w);
   if (!her.length) return text;
   const herSet = new Set(her), herPairs = new Set();
   for (let i = 1; i < her.length; i++) herPairs.add(her[i - 1] + ' ' + her[i]);
-  const mark = new Array(n).fill(false), recent = now - ECHO.lastTalk < 5000;
-  for (let i = 0; i + 1 < n; i++) if (herPairs.has(hw[i] + ' ' + hw[i + 1])) mark[i] = mark[i + 1] = true;   // her words in her order
+  const mark = new Array(n).fill(false);
+  // her words in her order. HEAR_FIX_V1: a run of 4+ words (2 was too easy: "what do you", "i think" took out HIS words too),
+  // or the whole piece is a run of her line
+  for (let i = 0; i + 1 < n; ) {
+    let j = i; while (j + 1 < n && herPairs.has(hw[j] + ' ' + hw[j + 1])) j++;
+    if (j - i + 1 >= 4 || (j > i && j - i + 1 === n)) for (let k = i; k <= j; k++) mark[k] = true;
+    i = j > i ? j + 1 : i + 1;
+  }
   for (let i = 1; i + 1 < n; i++) if (!mark[i] && mark[i - 1] && mark[i + 1] && herSet.has(hw[i])) mark[i] = true;   // a word Whisper changed in the middle of her line
   if (n <= 3 && recent && hw.every(w => herSet.has(w) && !STOPWORDS.test(w))) mark.fill(true);   // a short bit of her line ("stop" alone stays yours)
   if (!mark.some(Boolean)) {                                              // nothing of hers: keep your words exactly
@@ -2281,7 +2296,7 @@ setInterval(() => {                               // the "later" ones: asked as 
 window.AIWorld.judge = { get on() { return JUDGE.on; }, set on(v) { JUDGE.on = !!v; }, log: () => JUDGE.log.slice(), later: () => JUDGE.later.slice(), decide: judgeDecide };
 function liveSaid(text) {                     // one thing you said: show it, then answer like typed text
   text = String(text || '').replace(/\s+/g, ' ').trim();
-  if (!text || text.length < 2 || JUNK.test(text)) { liveIdle(); return; }
+  if (!text || (text.length < 2 && /^[\x00-\x7f]*$/.test(text)) || JUNK.test(text)) { liveIdle(); return; }   // one Chinese / Japanese letter can be a word
   const talking = sheTalks();
   text = stripHer(text);                          // ONE_EAR_V1: only the words that are not hers
   if (!text || text.length < 2) { liveIdle(); return; }
@@ -2349,7 +2364,9 @@ async function startVad() {                   // best way: Silero VAD + VoiceStu
 function stopVad() { try { LIVE.vad && LIVE.vad.destroy(); } catch (e) {} LIVE.vad = null; }
 function startBrowserRec() {                  // backup: Chrome / Edge built-in speech recognition (it sends audio to Google / Microsoft)
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return false;
-  const r = new SR(); r.lang = LIVE.lang === 'en' ? 'en-US' : LIVE.lang; r.continuous = true; r.interimResults = true;
+  const r = new SR(); r.continuous = true; r.interimResults = true;
+  // MULTI_LANG_V1: the browser's recognizer can not find the language by itself; it uses the pinned one, else this device's language
+  r.lang = LIVE.lang === 'auto' ? (navigator.language || 'en-US') : LIVE.lang === 'en' ? 'en-US' : LIVE.lang;
   r.onresult = (ev) => {
     for (let i = ev.resultIndex; i < ev.results.length; i++) {
       const res = ev.results[i];
@@ -2383,7 +2400,8 @@ if (liveEl) liveEl.addEventListener('click', () => { if (LIVE.on) liveOff(); els
 window.AIWorld.live = { start: liveOn, stop: liveOff, isOn: () => LIVE.on, mode: () => LIVE.mode, heard: () => LIVE.heard.slice(),
   get bargeIn() { return LIVE.bargeIn; }, set bargeIn(v) { LIVE.bargeIn = !!v; },
   get wait() { return LIVE.wait; }, set wait(v) { v = Math.min(6, Math.max(0.3, +v || 1.2)); LIVE.wait = v; try { localStorage.setItem('aiworld_live_wait2', String(v)); } catch (e) {} },
-  get lang() { return LIVE.lang; }, set lang(v) { LIVE.lang = String(v || 'en'); },
+  get lang() { return LIVE.lang; }, set lang(v) { LIVE.lang = String(v || 'auto').trim().toLowerCase() || 'auto'; try { localStorage.setItem('aiworld_live_lang', LIVE.lang); } catch (e) {} },
+  heardLang: () => LIVE.heardLang,
   get model() { return LIVE.model; }, set model(v) { LIVE.model = String(v); },
   said: liveSaid };
 window.AIWorld.body = (name, secs) => startBody(name, secs);
@@ -4454,8 +4472,19 @@ window.addEventListener('resize', () => {
   const GL = { on: false, ws: null, ready: false, ctx: null,
     playAt: 0, nodes: [], userText: '', herText: '', handle: null, plain: false, closing: false, retries: 0,
     greet: true, engine: null, startedAt: 0, lastAudioAt: 0, muteOld: false, muteOldUntil: 0,
-    turnActed: false, backupTimer: 0, backupDone: false };
+    turnActed: false, backupTimer: 0, backupDone: false, ears: '', mic: null };
   const liveBtn = document.getElementById('live');
+  // GEMINI_EARS_V1 (29 Nov): who listens in Live chat.
+  //   'whisper' = her ears on the laptop (Whisper, any language)   'gemini' = Google's own listening inside Gemini Live (any language,
+  //   it finds the language by itself)   'browser' = the browser's recognizer (one language only, mishears more).
+  //   'auto' (default): Whisper when her ears run, else Gemini. The phone app has no browser recognizer at all (Android WebView
+  //   does not have it), so before this the phone could not hear anything in Live chat.
+  //   Console: AIWorld.geminiLive.ears = 'gemini' / 'whisper' / 'browser' / 'auto'  (kept in this browser; restart Live chat)
+  let EARS_PICK = (() => { try { return localStorage.getItem('aiworld_live_ears') || 'auto'; } catch (e) { return 'auto'; } })();
+  // MULTI_LANG_V1: she answers in the language he speaks
+  const LANG_RULE = ' LANGUAGE: he may talk in any language (English, Hindi, Urdu, Punjabi, Spanish, Arabic...). Always answer in the same '
+    + 'language he just used. If he mixes two languages in one sentence (like Hinglish), answer in the same mix. Never translate what he said. '
+    + 'NATIVE_ACCENT_V1: speak every language like a born native speaker of it, never with an English accent: Hindi like a young woman from Delhi (natural Hindustani, everyday words, not textbook Sanskrit words), Pashto like a native Pashtun from Peshawar (Peshawar Pashto only, not Kabul or Kandahar Pashto, not Urdu or Persian), Urdu like someone from Lahore or Karachi, Spanish like a native Latin American speaker (Mexican style), English in your normal American voice. Hinglish (Hindi and English mixed) sounds like a Delhi girl talking to friends.';   // NATIVE_ACCENT_V1 (29 Nov): one voice (Laomedeia), the right accent for each language
   const status = (s) => { if (liveBtn) { liveBtn.textContent = s; liveBtn.classList.toggle('rec', GL.on); } };
   const herTalking = () => GL.nodes.length > 0;
   // VOICE_SPEED_V1: the Gemini Live API has no speed setting, so the pace is asked for in words
@@ -4596,6 +4625,12 @@ window.addEventListener('resize', () => {
     if (m.toolCall) { onToolCall(m.toolCall); return; }
     const sc = m.serverContent; if (!sc) return;
     if (sc.interrupted) { cutVoice(); GL.muteOld = false; endTurn(); status('Live: listening…'); }
+    if (sc.inputTranscription && sc.inputTranscription.text) {   // GEMINI_EARS_V1: what Google heard him say
+      GL.userText += sc.inputTranscription.text; GL.heardAt = Date.now();
+      const said = GL.userText.replace(/\s+/g, ' ').trim();
+      if (typeof sayEl !== 'undefined' && sayEl) sayEl.placeholder = 'you said: ' + said;
+      status('Live: listening…'); backupLater();
+    }
     if (sc.outputTranscription && sc.outputTranscription.text) { GL.herText += sc.outputTranscription.text; showBubble(GL.herText.trim(), 30);
       try { herWords(sc.outputTranscription.text); } catch (e) {} }   // ONE_EAR_V1: her words are known the moment she says them
     for (const p of (sc.modelTurn && sc.modelTurn.parts) || []) {
@@ -4605,6 +4640,49 @@ window.addEventListener('resize', () => {
       }
     }
     if (sc.turnComplete) { GL.muteOld = false; endTurn(); }
+  }
+  // ---- GEMINI_EARS_V1: the raw mic goes straight to Gemini Live (16 kHz, 16-bit, about 100 ms pieces)
+  //   Same mic as before (echoMic: strongest echo removal, and her voice plays through the echo loop, so the phone takes
+  //   her own voice out of the mic). Gemini's own turn detector decides when he is done and stops her when he talks over her.
+  async function startGeminiEars() {
+    const ctx = voiceCtx(); try { await startEchoLoop(); } catch (e) {}
+    const stream = await echoMic();
+    const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), mute = ctx.createGain();
+    mute.gain.value = 0;                                  // the mic must run, but must not be heard on the speakers
+    const step = ctx.sampleRate / 16000; let carry = new Float32Array(0), acc = [], accLen = 0;
+    proc.onaudioprocess = (ev) => {
+      if (!(GL.on && GL.ready && GL.ws && GL.ws.readyState === 1)) return;
+      if (window.AIWorld.geminiLive.muteWhileTalking && herTalking()) return;   // only if her echo still gets in: she can not be cut off then
+      const inp = ev.inputBuffer.getChannelData(0), all = new Float32Array(carry.length + inp.length);
+      all.set(carry); all.set(inp, carry.length);
+      const n = Math.floor(all.length / step), out = new Int16Array(n);
+      for (let i = 0; i < n; i++) {                       // average each little window (cleaner than picking one sample: fewer wrong words)
+        const a0 = Math.floor(i * step), a1 = Math.max(a0 + 1, Math.floor((i + 1) * step)); let sum = 0;
+        for (let k = a0; k < a1; k++) sum += all[k];
+        const v = Math.max(-1, Math.min(1, sum / (a1 - a0))); out[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+      }
+      carry = all.slice(Math.floor(n * step));
+      acc.push(out); accLen += n;
+      if (accLen < 1600) return;                          // send about every 100 ms
+      const joined = new Int16Array(accLen); let o = 0; for (const a of acc) { joined.set(a, o); o += a.length; } acc = []; accLen = 0;
+      const u8 = new Uint8Array(joined.buffer); let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+      GL.ws.send(JSON.stringify({ realtimeInput: { audio: { data: btoa(bin), mimeType: 'audio/pcm;rate=16000' } } }));
+    };
+    src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+    GL.mic = { stream, src, proc, mute };
+    console.log('live: Gemini listens (any language), mic sample rate ' + ctx.sampleRate);
+  }
+  function stopGeminiEars() {
+    const m = GL.mic; GL.mic = null; if (!m) return;
+    try { m.proc.onaudioprocess = null; m.src.disconnect(); m.proc.disconnect(); m.mute.disconnect(); } catch (e) {}
+    try { m.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+  }
+  async function pickEars() {                             // GEMINI_EARS_V1: 'auto' = Whisper if her ears run, else Gemini
+    if (EARS_PICK === 'gemini' || EARS_PICK === 'browser') return EARS_PICK;
+    let whisperOk = false;
+    if (!(window.AIWorld && window.AIWorld.phone)) { try { whisperOk = (await fetch('v1/stt/health', { cache: 'no-store' })).ok; } catch (e) {} }
+    if (EARS_PICK === 'whisper') return whisperOk ? 'whisper' : 'gemini';
+    return whisperOk ? 'whisper' : 'gemini';
   }
   // LAMP_TV_BACKUP_V1: if you clearly ask for the lamp, TV, sitting or walking and her live brain forgets to call
   // room_action, the room does it anyway (the same word rules the old chat used). Nothing is said by this backup.
@@ -4630,8 +4708,9 @@ window.addEventListener('resize', () => {
     const ws = new WebSocket(url); GL.ws = ws; GL.ready = false;
     const setup = { model: 'models/' + j.model,
       generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: j.voice } } } },
-      systemInstruction: { parts: [{ text: j.system + PACE() }] }, tools: tools(j.actions || [], GL.plain),
+      systemInstruction: { parts: [{ text: j.system + PACE() + LANG_RULE }] }, tools: tools(j.actions || [], GL.plain),
       outputAudioTranscription: {}, sessionResumption: GL.handle ? { handle: GL.handle } : {} };
+    if (GL.ears === 'gemini') setup.inputAudioTranscription = {};   // GEMINI_EARS_V1: Google writes down what he said (any language, found by itself)
     if (!GL.plain) { setup.contextWindowCompression = { slidingWindow: {} };
       setup.realtimeInputConfig = { automaticActivityDetection: { silenceDurationMs: Math.round(Math.min(2, (typeof LIVE !== 'undefined' && LIVE.wait) || 1.2) * 1000) } };   // SMART_WAIT_V1   // WAIT_FOR_ME_V1: Gemini waits for you to finish too
     }
@@ -4658,20 +4737,23 @@ window.addEventListener('resize', () => {
     if (GL.on) return true;
     GL.on = true; GL.closing = false; GL.greet = true; GL.handle = null; GL.plain = false; GL.retries = 0; GL.startedAt = Date.now();
     try { stopVoices(); } catch (e) {}
+    GL.ears = await pickEars();
     try { await connect(); await startEars(); }
     catch (e) {
-      console.warn('Gemini Live could not start:', e); try { window.AIWorld.live.stop(); } catch (x) {} GL.on = false; status('Live chat');
+      console.warn('Gemini Live could not start:', e); try { window.AIWorld.live.stop(); } catch (x) {} stopGeminiEars(); GL.on = false; status('Live chat');
       showBubble('Gemini Live could not start: ' + e.message + ' — using the old live chat.', 8);
       try { return await window.AIWorld.live.start(); } catch (e2) { return false; }
     }
     return true;
   }
   async function startEars() {                             // ONE_EAR_V1: one listener for everything (Whisper, else the browser's)
-    if (!(await window.AIWorld.live.start())) throw new Error('no microphone');
+    if (GL.ears === 'gemini') { await startGeminiEars(); return; }   // GEMINI_EARS_V1
+    if (!(await window.AIWorld.live.start(GL.ears === 'browser' ? 'browser' : undefined))) throw new Error('no microphone');
     console.log('live: one ear (' + window.AIWorld.live.mode() + ') hears everything; her own words are taken out, the rest goes to Gemini');
   }
   function stop() {
     try { window.AIWorld.live.stop(); } catch (e) {}
+    stopGeminiEars();
     GL.closing = true; GL.on = false; GL.ready = false;
     endTurn(); cutVoice();
     try { GL.ws && GL.ws.close(); } catch (e) {} GL.ws = null;
@@ -4716,8 +4798,9 @@ window.addEventListener('resize', () => {
   if (typeof sendEl !== 'undefined' && sendEl) sendEl.addEventListener('click', typedLive, true);
   if (typeof sayEl !== 'undefined' && sayEl) sayEl.addEventListener('keydown', typedLive, true);
 
-  window.AIWorld.geminiLive = { start, stop, isOn: () => GL.on, state: () => ({ on: GL.on, ready: GL.ready, engine: GL.engine, plain: GL.plain, talking: herTalking() }),
-    bargeIn,
+  window.AIWorld.geminiLive = { start, stop, isOn: () => GL.on, state: () => ({ on: GL.on, ready: GL.ready, engine: GL.engine, plain: GL.plain, talking: herTalking(), ears: GL.ears }),
+    bargeIn, muteWhileTalking: false,
+    get ears() { return EARS_PICK; }, set ears(v) { v = String(v || 'auto'); if (!/^(auto|gemini|whisper|browser)$/.test(v)) v = 'auto'; EARS_PICK = v; try { localStorage.setItem('aiworld_live_ears', v); } catch (e) {} },
     note(text) {                                          // TV_AWARE_V1: tell her something without asking for an answer
       if (!(GL.on && GL.ready && GL.ws && GL.ws.readyState === 1)) return false;
       GL.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: String(text).slice(0, 600) }] }], turnComplete: false } }));
