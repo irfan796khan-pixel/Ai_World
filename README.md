@@ -11,19 +11,19 @@ we talk  >  brain thinks  >  brain sends words + emotion + action  >  she speaks
 | Part | Who | Job |
 |---|---|---|
 | Brain | Steven (`Brain.py`) | Decides what she says, her emotion and her move (AI Council / Gemini, with free Groq and OpenRouter as backups) |
-| Body, room, face and voice | Imran (`Girl_Room.html` + servers) | 3D model, movements, the room, face shapes, VoiceStudio voice, quick replies, Presentation show |
+| Body, room, face and voice | Imran (`Girl_Room.html` + servers) | 3D model, movements, the room, face shapes, her voice, quick replies, Presentation show |
 
-The voice and the face are now part of the body side (VoiceStudio + the face system in the page). MetaHuman (realistic) is dropped; she stays cartoon style.
+The voice and the face are now part of the body side (her two voices + the face system in the page). MetaHuman (realistic) is dropped; she stays cartoon style.
 
 ## Run it (Windows) — one click
 Double-click `run_girl_room.bat` (or the **Start AI World** shortcut on the Desktop, or VS Code: Terminal → Run Task → "AI World: start"). It:
-1. opens **VoiceStudio** if it is not open yet, and waits (up to 90 s) until her voice answers on port 3900,
+1. sets up her voice (Piper, `girl_voice.py --setup`; first time only it downloads the voice),
 2. starts the brain: `Brain.py --serve --port 5005` (online brains only; keys go in the room's **API key** box),
-3. starts `page_server.py` on port 8081 (the room + her voice passed through to VoiceStudio, so the browser does not block it),
+3. starts `page_server.py` on port 8081 (the room + her Piper voice on the same address),
 4. opens http://localhost:8081/Girl_Room.html.
 If a part is already running it is not started twice. Keep the black windows open while you use her.
 
-Her voice: the VoiceStudio profile **AI World Girl** (female, young adult, moderate pitch, American accent). Every line VoiceStudio makes is saved in `voice_cache/` and plays at once next time; the presentation lines are made in the background after the page opens (the button shows `Presentation (voice x/45)`). VoiceStudio is much faster on the NVIDIA GPU (about 2 s a line) than on the CPU (10–30 s).
+Her voices (TWO_VOICES_V1, 30 Nov): only two. **Live chat** talks with Gemini's **Laomedeia** voice. Everything else (typed chat, presentation) uses **Her voice** (Piper, on the laptop). Her HD voice (OmniVoice) and VoiceStudio were removed. Every Piper line is saved in `voice_cache/` and plays at once next time.
 
 
 How a sentence travels: you type → a quick reply answers at once if one matches → otherwise the page sends it to the brain → Brain.py answers `{response, emotion, animation}` → bubble + voice + face mood + move (wave, nod, shake_head, shrug, cross_arms, idle).
@@ -50,13 +50,12 @@ Opening the html file directly (file:///) does not work: the browser blocks load
 - `Girl_character_mixamo_packed.glb` — the same girl packed with meshopt (14.6 MB instead of 62.6 MB). The page loads this one first; `Girl_Room.html?model=original` forces the big one.
 - `moves.json` — real motion from Imran's Mixamo clips (Idle, Walking, Running, Waving, Talking), baked so they fit her bones.
 - `quick_replies.json` — 81 instant replies (496 trigger phrases, 243 answers), each tied to a face mood and body moves.
-- `run_girl_room.bat` — one click: VoiceStudio + brain + room.
-- `page_server.py` — serves the room on 8081 and passes `/v1/audio/...` to VoiceStudio (saves every made line in `voice_cache/`).
-- `wait_for.py` — small helper the start file uses to wait until VoiceStudio / the brain answers.
+- `run_girl_room.bat` — one click: her voice + AI Council + brain + her ears + room.
+- `page_server.py` — serves the room on 8081, makes her Piper voice on `/v1/audio/speech` (saves every line in `voice_cache/`) and passes listening to her ears.
+- `wait_for.py` — small helper the start file uses to wait until the council / the brain answers.
 - `Brain.py` — the brain (AI Council / Gemini, Groq, OpenRouter; Grok through Vercel for shows). She is a roast comedian (grown woman, no fixed name) and remembers the whole day: last 20 back-and-forths word for word + a short day summary updated in the background every 10 messages, saved in `brain_memory/<date>.json` and `<date>_summary.txt` (loaded again after a restart).
 - `start_brain.bat` — starts the brain on port 5005 on its own.
 - `roast_script.json` — the show for the **Presentation** button: she performs the lines in order (voice, one-sentence subtitles, moves). Edit the text/actions freely; `sayAs` fixes how the voice reads words like Brain.py. Press Presentation again to stop. `AIWorld.show.run('other.json')` plays another script.
-- `VOICESTUDIO.md` — her voice: free local VoiceStudio (built into the page), with the browser voice as backup.
 - `tools/export_phone_prompts.py` — writes `phone/prompts.json` from `Brain.py` for the phone app. (The one-time model and patch scripts were removed on 29 Nov 2026; they are still in the Git history.)
 
 
@@ -112,26 +111,26 @@ AIWorld.build("spawn a red box on the table");
 Her model has no eye-look face shapes, so the eye roll is faked with the head and heavy lids. The flailing is code (strong random turns on every bone), not real ragdoll physics.
 
 ## Quick replies + talk bar (fast answers, no waiting for the brain)
-Type in the bar at the bottom (or call `AIWorld.hear(text)`). If the text matches `quick_replies.json`, she answers at once: speech bubble, voice, face mood, and the moves. Voice order: `AIWorld.onSay(text)` if set, else VoiceStudio on localhost:3900 (see `VOICESTUDIO.md`), else the browser voice. The **Voice** button switches Studio → browser → off.
+Type in the bar at the bottom (or call `AIWorld.hear(text)`). If the text matches `quick_replies.json`, she answers at once: speech bubble, voice, face mood, and the moves. Voice order: `AIWorld.onSay(text)` if set, else her voice (Piper), else the browser voice.
 If nothing matches, the text goes to the brain:
 ```js
 AIWorld.onUnmatched = (text) => { /* send to the brain, then AIWorld.reply({...}) */ };
 // or a small web door: POST {text} to this URL, it must answer with the Brain.py JSON ({response, emotion, animation | actions})
 AIWorld.brainUrl = "http://localhost:5005/brain";
 AIWorld.learn({ match: ["what is two plus two"], say: ["Four. Easy."], mood: "amused", actions: [{ thumbs: 2 }] });  // new reply, kept in this browser
-AIWorld.say("Hello!");        // speech bubble + voice (onSay, else VoiceStudio, else browser voice)
-AIWorld.voice.mode = "off";   // "studio" | "browser" | "off"
+AIWorld.say("Hello!");        // speech bubble + voice (onSay, else her Piper voice, else browser voice)
+AIWorld.voice.mode = "off";   // "studio" (her voice) | "off"
 AIWorld.onSay = (text) => { /* another voice: make the audio, then AIWorld.speak(audio) */ };
 ```
 Answers from the brain through `brainUrl` are saved as new quick replies automatically, so the second time is instant.
 
 ## Her voice (Piper hfc_female, plain)
-Her voice is made on the laptop by `girl_voice.py` with **Piper** (free, offline, the same engine as the Adam Voice phone app v3). VoiceStudio is no longer needed for her voice.
+Her voice is made on the laptop by `girl_voice.py` with **Piper** (free, offline, the same engine as the Adam Voice phone app v3). It is her only voice outside Live chat (Live chat uses Gemini's Laomedeia).
 - Voice: Piper `en_US-hfc_female-medium` (the highest of the 5 US female Piper voices we measured: 235 Hz), at its normal pitch (`LIFT = 1.0` in `girl_voice.py`, chosen by Imran 9 Nov; 1.12 = about 2 semitones higher, teen).
 - `run_girl_room.bat` runs `python girl_voice.py --setup` first: the first time it installs `piper-tts` and downloads the voice (about 63 MB, into `voices/`).
-- `page_server.py` answers `/v1/audio/speech` with Piper (a line takes about 0.3 s) and keeps every line in `voice_cache/`. If Piper is not ready it still forwards to VoiceStudio.
+- `page_server.py` answers `/v1/audio/speech` with Piper (a line takes about 0.3 s) and keeps every line in `voice_cache/`. If Piper is not ready, the page uses the browser voice until it is.
 - Long answers are cut into pieces: the first sentence alone, the rest in pieces of up to about 150 letters. She starts talking as soon as the first piece is ready, and the next pieces are made in the background while she talks. Test: a 16.7 s answer took 1.75 s to make in one go; the first piece took 0.19 s.
-- Live chat speech-to-text still uses VoiceStudio if it is running; if not, Live chat uses the browser's speech recognition from the first sentence.
+- Live chat speech-to-text uses her ears (Whisper, `her_ears.py`) if they run; if not, Gemini or the browser's speech recognition.
 
 ## Listening while she talks + presentation stays in place — LISTEN_WHILE_TALK_V1, PRESENT_STAY_V1
 - Old live chat now keeps listening while she talks (`AIWorld.live.bargeIn = true`). She is not cut by any sound (it may be her own echo); when your words come in and they are not her own (echo filter, stricter while she talks), her voice stops and she answers you.
@@ -170,12 +169,12 @@ One open line: your voice goes up while you talk, her voice comes back while it 
 ## Live chat (hands-free, button "Live chat") — the old engine
 Press **Live chat** once, allow the microphone, then just talk. No typing.
 1. **Silero VAD** ([ricky0123/vad](https://github.com/ricky0123/vad), ISC licence, loaded from the CDN) hears when you start and stop talking.
-2. **VoiceStudio's local Whisper** (`/v1/audio/transcriptions`, passed through `page_server.py`) turns your words into text on the PC. Free, nothing leaves the laptop.
+2. **Her ears, a local Whisper** (`her_ears.py`, `/v1/audio/transcriptions`, passed through `page_server.py`) turns your words into text on the PC. Free, nothing leaves the laptop.
 3. The text goes into `hear()` like typed text: quick reply first, else the brain. She answers with voice, face and moves.
 
 The button shows **Live chat: on**, **Listening…** and **Thinking…**. What you said shows in the text box as "you said: …".
 While she talks the mic is ignored, so she does not hear her own voice through the speakers. Headphones work best.
-If VoiceStudio's speech-to-text fails twice, it switches to the browser's own speech recognition (Chrome or Edge; that one sends your voice to Google or Microsoft). The button then says **Live chat: on (browser)**.
+If her ears fail twice, it switches to the browser's own speech recognition (Chrome or Edge; that one sends your voice to Google or Microsoft). The button then says **Live chat: on (browser)**.
 
 ```js
 AIWorld.live.start();             // same as pressing Live chat ("browser" = force the browser recognition)
@@ -226,7 +225,7 @@ AIWorld.mood("happy");                 // neutral, happy, laugh, amused, annoyed
                                        // (also: sassy, skeptical, shocked, bored, laughing, mad)
 AIWorld.mood("annoyed", 0.6, 3);       // strength 0..1, back to neutral after 3 s
 AIWorld.gesture("nod");                // or "shake"
-await AIWorld.speak(blobOrUrl);        // plays her voice (e.g. the MP3 Blob from VoiceStudio) — mouth, brows and head follow the sound
+await AIWorld.speak(blobOrUrl);        // plays her voice (e.g. a WAV Blob from her Piper voice) — mouth, brows and head follow the sound
 AIWorld.stopSpeaking();
 AIWorld.speakLevel(0.7);               // if the voice plays somewhere else: feed loudness 0..1 every frame, null to stop
 AIWorld.talking();                     // true while she talks
@@ -254,15 +253,6 @@ mouthLeft/Right, mouthStretchLeft/Right. "Left" shapes sit on the model's +x sid
 - Fingers move (from the clips, plus point and thumbs-up). Hair and clothes do not swing yet.
 - Face: 28 of the 52 ARKit shapes. The other 24 (eye look, tongue, jaw sideways, lip roll and press …) need sculpting in Blender.
 - Tested in a headless Chromium browser (all actions, the clips, point, thumbs-up, quick replies, the clip recorder, packed vs original file). Not yet tested on the Windows PC.
-
-## Her HD voice (OmniVoice, without VoiceStudio)
-
-VoiceStudio crashes, so only its voice engine (OmniVoice, Apache-2.0) runs on its own in `her_voice.py` on port 3901.
-Set it up once with `setup_her_voice.bat` (makes `voice_env`, installs torch 2.8.0+cu128 and omnivoice, about a few GB,
-then makes `her_voice\test.wav`). The first run designs her voice once ("female, young adult, low pitch, american accent",
-seed 42) and saves it in `her_voice\ref.wav`, so she sounds the same every time. `run_girl_room.bat` starts it by itself.
-In the room pick **Voice: Her HD voice**. If her_voice is not running, she falls back to Piper for that line.
-Faster or better: set `HER_VOICE_STEPS` to 16 (fast, default) or 32 (better).
 
 ## Wait for me (pause before she answers)
 

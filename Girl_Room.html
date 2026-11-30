@@ -34,7 +34,7 @@
 <body>
 <div id="status">loading the girl…</div>
 <div id="bubble"></div>
-<div id="bar"><input id="say" placeholder="say something: sit, wave, trip, go to the window, tell me a joke…" autocomplete="off"><button id="send">Send</button><button id="live" title="hands-free live chat: just speak (click again to stop)">Live chat</button><select id="voicesel" title="her voice"><option value="studio">Voice: Her voice</option><option value="omni">Voice: Her HD voice</option><option value="vstudio">Voice: VoiceStudio</option><option value="browser">Voice: Browser</option><option value="off">Voice: Off</option></select><button id="presentbtn" title="start her presentation (click again to stop)">Present</button><button id="clip" class="rec" title="record a 15 s vertical clip (9:16) for TikTok">Clip 15s</button></div>
+<div id="bar"><input id="say" placeholder="say something: sit, wave, trip, go to the window, tell me a joke…" autocomplete="off"><button id="send">Send</button><button id="live" title="hands-free live chat: just speak (click again to stop)">Live chat</button><select id="voicesel" title="her voice"><option value="studio">Voice: Her voice</option><option value="off">Voice: Off</option></select><button id="presentbtn" title="start her presentation (click again to stop)">Present</button><button id="clip" class="rec" title="record a 15 s vertical clip (9:16) for TikTok">Clip 15s</button></div>
 <script>
 // ============================================================================
 // AI World — ONLY the girl and the room.
@@ -1414,7 +1414,7 @@ window.AIWorld = {
 //   AIWorld.hear(text)  → runs the matching entry at once and returns it; returns null when nothing matches
 //                         (then the text goes to the brain: AIWorld.onUnmatched(text) if a partner set it, else AIWorld.brainUrl)
 //   AIWorld.learn({match, say, mood, actions})  → the brain adds a new reply; it is kept in the browser (localStorage)
-//   AIWorld.say(text)   → speech bubble + voice: AIWorld.onSay(text) if a partner set it, else VoiceStudio (localhost:3900), else the browser voice
+//   AIWorld.say(text)   → speech bubble + voice: AIWorld.onSay(text) if a partner set it, else her voice (Piper), else the browser voice
 //   AIWorld.record(15)  → records a 9:16 vertical clip of the canvas and downloads it (webm)
 // ============================================================================
 const QUICK = { lib: [], learned: [], lastSay: {} };
@@ -1453,82 +1453,36 @@ function showBubble(text, seconds) {
   bubbleEl.textContent = text; bubbleEl.classList.add('show'); clearTimeout(bubbleTimer);
   bubbleTimer = setTimeout(() => bubbleEl.classList.remove('show'), (seconds || Math.max(2.5, text.length * 0.07)) * 1000);
 }
-// ---- her voice (VoiceStudio is back)
+// ---- her voice. TWO_VOICES_V1 (Imran, 30 Nov): only two voices are kept. Live chat = Laomedeia (Gemini Live, set in the brain).
+//   Everything else = "Her voice" (Piper, girl_voice.py, served by page_server.py). Her HD voice, VoiceStudio and the
+//   Browser choice were removed from the menu and the code.
 //   1. a voice partner set AIWorld.onSay  -> that wins
-//   2. VoiceStudio (free, local, github.com/debpalash/VoiceStudio) on http://localhost:3900  -> real voice, face follows the sound
-//   3. VoiceStudio not running or blocked  -> the browser's built-in voice (mouth movement is made up)
-//   Change live: AIWorld.voice.mode = 'studio' | 'browser' | 'off',  AIWorld.voice.name = 'alloy',  AIWorld.voice.url = '...'
-// her ONE voice: the VoiceStudio profile "AI World Girl" (female, young adult, moderate pitch, american accent, seed 42).
-// A saved profile keeps the same voice on every line; 'alloy' made a different voice each time.
-const GIRL_VOICE = 'AI World Roast Queen';   // ROAST_QUEEN_V1: VoiceStudio profile (female, young adult, low pitch, american accent, seed 42)
-const VS_SPEED = 0.85;                            // VoiceStudio at 0.85 = about 2.8 words a second, the same pace as her subtitles and Piper
-const VS = { mode: 'studio', engine: 'piper', url: 'http://localhost:3900/v1/audio/speech', name: GIRL_VOICE, ok: null, seq: 0 };   // VOICE_SWITCH_V1: engine 'piper' (her voice) or 'voicestudio'
-// page_server.py (run_girl_room.bat) passes /v1/audio/... through to VoiceStudio, so the browser does not block it.
-// The page checks that once; if this page's own server does not pass voice through, it calls VoiceStudio on port 3900 directly.
-const VS_LOCAL = 'v1/audio/speech';
+//   2. Her voice (Piper) on this page's own server: v1/audio/speech
+//   3. Piper not running -> the browser's built-in voice, so she is never silent (automatic, not in the menu).
+//      In the phone app, 'browser' mode IS her Laomedeia voice (phone_brain.js puts Gemini in place of the browser voice).
+//   Change live: AIWorld.voice.mode = 'studio' | 'browser' | 'off'
+const VS = { mode: 'studio', engine: 'piper', url: 'v1/audio/speech', name: 'AI World Girl', ok: null, seq: 0 };
 if (location.protocol.startsWith('http')) fetch('v1/audio/voices').then(r => {
-  if (r.ok && /json/.test(r.headers.get('content-type') || '')) { VS.url = VS_LOCAL; if (VS.ok === false) VS.ok = null; voiceBtnText(); console.log('voice: VoiceStudio through this page server'); warmShow(); }
-  else if (r.status === 502) console.warn('voice: page server is ready, but VoiceStudio is closed. Open the VoiceStudio app.');
+  if (r.ok && /json/.test(r.headers.get('content-type') || '')) { if (VS.ok === false) VS.ok = null; voiceBtnText(); console.log('voice: her voice (Piper) is ready'); warmShow(); }
+  else console.warn('voice: her voice (Piper) is not ready - the browser voice is used meanwhile.');
 }).catch(() => {});
-try { if (localStorage.getItem('aiworld_voice_name') === 'AI World Girl') localStorage.removeItem('aiworld_voice_name');   // old voice: use the new one
-  const m = localStorage.getItem('aiworld_voice_mode'); if (m === 'vstudio') { VS.mode = 'studio'; VS.engine = 'voicestudio'; } else if (m === 'omni') { VS.mode = 'studio'; VS.engine = 'omnivoice'; } else if (m) VS.mode = m; const n = localStorage.getItem('aiworld_voice_name'); if (n && n !== 'alloy') VS.name = n; } catch (e) {}
-// VoiceStudio on this laptop runs on the CPU: one line takes 10-30 s to make. So the page
-//   1. keeps every line it got (VCACHE) and asks only once per line,
-//   2. makes the NEXT lines of the Roast script while she says the current one,
-//   3. gets the Roast lines ready in the background after the page opens (page_server.py also saves them in voice_cache/, so next time they play at once).
+try { const m = localStorage.getItem('aiworld_voice_mode');
+  if (m === 'off') VS.mode = 'off';
+  else if (m === 'browser' && window.AIWorld.phone) VS.mode = 'browser';      // phone app: browser = her Laomedeia voice
+  else if (m && m !== 'studio') localStorage.setItem('aiworld_voice_mode', 'studio');   // old HD / VoiceStudio / Browser choice -> her voice
+} catch (e) {}
+// Every line she got is kept (VCACHE) and asked for only once; page_server.py also saves it in voice_cache/.
 const VCACHE = new Map();
-function voiceFetch(text, engine, extra) {
-  return fetch(engine === 'omnivoice' ? VS_LOCAL : VS.url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer local', 'X-Voice-Engine': engine },
-    body: JSON.stringify(Object.assign({ model: 'tts-1', voice: VS.name, input: text }, engine === 'voicestudio' ? { speed: VS_SPEED } : {}, extra || {})) })
-    .then(res => { if (!res.ok) throw new Error('VoiceStudio error ' + res.status); return res.blob(); });
+function voiceFetch(text) {
+  return fetch(VS.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'tts-1', voice: VS.name, input: text }) })
+    .then(res => { if (!res.ok) throw new Error('her voice error ' + res.status); return res.blob(); });
 }
-// VS_CHECK_V1: VoiceStudio sometimes makes audio that leaves out part of the text (and the page server keeps that
-// bad audio, so the same line skips every time). Each VoiceStudio piece is measured: VoiceStudio talks about
-// 3.7 words a second, so more than 5 words a second means words are missing. Then it is made again once
-// (as a new request), and if it is still short, her own Piper voice says that piece.
-const VS_MAX_WPS = 4.3;   // at speed 0.85 she says about 2.8 words a second; over 4.3 means words are missing
-async function blobSeconds(blob) {
-  try { const ctx = voiceCtx(); const b = await ctx.decodeAudioData((await blob.arrayBuffer()).slice(0)); return b.duration; } catch (e) { return 0; }
-}
-async function checkedVoice(text) {
-  const words = String(text).split(/\s+/).filter(Boolean).length;
-  const ok = (sec) => sec > 0 && (words < 4 || words / sec <= VS_MAX_WPS);
-  const first = await voiceFetch(text, 'voicestudio');
-  if (ok(await blobSeconds(first))) return first;
-  console.warn('VoiceStudio left words out, making it again:', text);
-  const again = await voiceFetch(text, 'voicestudio', { retry: Date.now() });   // a new request, not the saved bad one
-  if (ok(await blobSeconds(again))) return again;
-  console.warn('VoiceStudio still short: her own voice says this piece:', text);
-  return voiceFetch(text, 'piper');
-}
-// HD_FALLBACK_V1 (Imran, 27 Nov): her HD voice on the CPU took 32 s per sentence, so she looked silent.
-// If a piece takes longer than this, her normal (Piper) voice says it. The HD line still finishes in the
-// background and is kept in voice_cache, so next time that line is instant in HD.
-const HD_WAIT_S = 6;
 function studioVoice(text) {
-  const k = VS.engine + '|' + VS.name + '|' + text;
-  if (VCACHE.has(k)) return VCACHE.get(k);
-  const p = VS.engine === 'voicestudio' ? checkedVoice(text)
-    : VS.engine === 'omnivoice' ? Promise.race([voiceFetch(text, 'omnivoice'), new Promise((_, no) => setTimeout(() => no(new Error('HD voice slower than ' + HD_WAIT_S + ' s (is it on the CPU?)')), HD_WAIT_S * 1000))])   // HD_FALLBACK_V1
-        .catch(e => { console.warn('her HD voice did not answer in time, her Piper voice says this line', e); return voiceFetch(text, 'piper'); })   // HER_HD_VOICE_V1
-    : voiceFetch(text, VS.engine);
-  VCACHE.set(k, p);
-  p.catch(() => VCACHE.delete(k));        // failed: ask again next time
+  if (VCACHE.has(text)) return VCACHE.get(text);
+  const p = voiceFetch(text);
+  VCACHE.set(text, p);
+  p.catch(() => VCACHE.delete(text));        // failed: ask again next time
   return p;
-}
-// VoiceStudio gets short pieces (one sentence, long sentences cut at a comma), so it has less to drop
-function shortChunks(text) {
-  const out = [];
-  for (const sent of String(text).split(/(?<=[.?!])\s+/).map(x => x.trim()).filter(Boolean)) {
-    let rest = sent;
-    while (rest.length > 110) {
-      const cut = rest.slice(0, 110).lastIndexOf(', ');
-      if (cut < 30) break;
-      out.push(rest.slice(0, cut + 1)); rest = rest.slice(cut + 2);
-    }
-    if (rest) out.push(rest);
-  }
-  return out.length ? out : [String(text)];
 }
 // Her voice in pieces: the FIRST sentence goes alone (so she starts talking fast), the rest in pieces of
 // up to about 150 letters. While she says one piece, the next pieces are already being made.
@@ -1546,18 +1500,18 @@ function fastChunks(text) {
   return out;
 }
 function voicePieces(text) {                     // starts making every piece, one after another, right now
-  const parts = VS.engine === 'voicestudio' ? shortChunks(text) : fastChunks(text), proms = [];
+  const parts = fastChunks(text), proms = [];
   parts.forEach((c, i) => { proms.push(i === 0 ? studioVoice(c) : proms[i - 1].then(() => studioVoice(c), () => studioVoice(c))); });
   proms.forEach(p => p.catch(() => {}));
   return { parts, proms };
 }
 const PREP = { run: 0, done: 0, total: 0 };
-async function prepVoices(list, opts) {   // makes the lines one by one, in order (VoiceStudio has one worker)
+async function prepVoices(list, opts) {   // makes the lines one by one, in order
   const my = ++PREP.run; PREP.done = 0; PREP.total = list.length; prepText();
   for (const t of list) {
     if (my !== PREP.run || VS.mode !== 'studio' || VS.ok === false) break;
     if (opts && opts.background) while (TALK.main > 0 && !TALK.show && my === PREP.run) await waitS(0.3);   // a live reply goes first
-    try { for (const c of (VS.engine === 'voicestudio' ? shortChunks(t) : fastChunks(t))) await studioVoice(c); } catch (e) { break; }
+    try { for (const c of fastChunks(t)) await studioVoice(c); } catch (e) { break; }
     if (my === PREP.run) { PREP.done++; prepText(); }
   }
 }
@@ -1641,21 +1595,21 @@ async function sayLine(text, spoken) {          // bubble shows text, the voice 
   if (typeof window.AIWorld.onSay === 'function') { try { window.AIWorld.onSay(spoken); } catch (e) { console.warn('onSay failed', e); } return readTime(spoken); }
   if (VS.mode === 'off') return readTime(spoken);
   VS.seq++; const my = VS.seq;                   // the line before is already finished: nothing to cut
-  if (VS.mode === 'studio' && VS.ok === false && Date.now() > (VS.retryAt || 0)) VS.ok = null;   // VoiceStudio may be open now: try again
+  if (VS.mode === 'studio' && VS.ok === false && Date.now() > (VS.retryAt || 0)) VS.ok = null;   // her voice may be ready now: try again
   if (VS.mode === 'studio' && VS.ok !== false) {
     const pv = voicePieces(spoken); let i = 0;
     try {
       for (; i < pv.parts.length; i++) {
         const audio = await pv.proms[i];               // piece i is ready (the next ones are being made meanwhile)
         if (my !== VS.seq) return;                     // a newer line started meanwhile
-        if (!VS.ok) { VS.ok = true; voiceBtnText(); console.log('her voice connected: ' + VS.name); }
+        if (!VS.ok) { VS.ok = true; voiceBtnText(); console.log('her voice connected (Piper)'); }
         await speak(audio);
         if (my !== VS.seq) return;
       }
       return;
     } catch (e) {
       if (i > 0) { if (my !== VS.seq) return; return browserVoice(pv.parts.slice(i).join(' ')); }   // failed half way: say the rest with the browser voice
-      if (VS.ok !== false) console.warn('VoiceStudio not reachable on ' + VS.url + ' — using the browser voice. Start VoiceStudio, then click the Voice button.', e);
+      if (VS.ok !== false) console.warn('her voice (Piper) not reachable - using the browser voice. Start AI World with run_girl_room.bat.', e);
       VS.ok = false; voiceBtnText(); VS.retryAt = Date.now() + 20000;
       if (my !== VS.seq) return;
     }
@@ -1673,21 +1627,17 @@ window.AIWorld.onFrame.push((t, dt) => {   // browser voice: no sound data, so t
 });
 const voiceSel = document.getElementById('voicesel');
 function voiceBtnText() {
-  if (!voiceSel) return;
-  voiceSel.value = VS.mode === 'studio' && VS.engine === 'voicestudio' ? 'vstudio' : VS.mode === 'studio' && VS.engine === 'omnivoice' ? 'omni' : VS.mode;
-  const down = VS.ok === false ? ' (not running)' : '';
-  voiceSel.options[0].textContent = 'Voice: Her voice' + (VS.engine === 'piper' ? down : '');
-  const oi = [...voiceSel.options].findIndex(o => o.value === 'omni'), vi = [...voiceSel.options].findIndex(o => o.value === 'vstudio');
-  if (oi >= 0) voiceSel.options[oi].textContent = 'Voice: Her HD voice' + (VS.engine === 'omnivoice' ? down : '');
-  if (vi >= 0) voiceSel.options[vi].textContent = 'Voice: VoiceStudio' + (VS.engine === 'voicestudio' ? down : '');
+  if (!voiceSel || window.AIWorld.phone) return;          // the phone app builds its own Laomedeia menu (phone_brain.js)
+  voiceSel.value = VS.mode === 'off' ? 'off' : 'studio';
+  voiceSel.options[0].textContent = 'Voice: Her voice' + (VS.ok === false ? ' (not running)' : '');
 }
 if (voiceSel) voiceSel.addEventListener('change', () => {
   const v = voiceSel.value;
-  VS.mode = (v === 'vstudio' || v === 'omni') ? 'studio' : v; VS.engine = v === 'vstudio' ? 'voicestudio' : v === 'omni' ? 'omnivoice' : 'piper';   // HER_HD_VOICE_V1
-  if (VS.mode === 'studio') VS.ok = null;                 // try the voice server again
+  VS.mode = v === 'off' ? 'off' : v === 'browser' ? 'browser' : 'studio';   // 'browser' only comes from the phone app menu
+  if (VS.mode === 'studio') VS.ok = null;                 // try her voice again
   stopVoices(); voiceBtnText();
-  try { localStorage.setItem('aiworld_voice_mode', v); } catch (e) {}
-  if (VS.mode !== 'off') sayMain(v === 'vstudio' ? 'VoiceStudio voice on.' : v === 'omni' ? 'This is my new voice. Try to keep up.' : v === 'studio' ? 'My own voice is on.' : 'Browser voice on.');
+  try { localStorage.setItem('aiworld_voice_mode', VS.mode); } catch (e) {}
+  if (VS.mode === 'studio' && !window.AIWorld.phone) sayMain('My own voice is on.');
 });
 voiceBtnText();
 window.AIWorld.voice = VS;
@@ -2146,9 +2096,9 @@ function gestureTick(t, dt) {
 }
 // ---- LIVE TALK: hands-free voice conversation (button "Live")
 //   Your voice -> Silero VAD (github.com/ricky0123/vad, ISC) finds where you start and stop talking
-//   -> VoiceStudio Whisper on this PC (/v1/audio/transcriptions, through page_server.py) turns it into text
+//   -> her ears (Whisper, her_ears.py) on this PC (/v1/audio/transcriptions, through page_server.py) turn it into text
 //   -> hear(text): quick reply or brain -> her voice + face + moves.
-//   No VoiceStudio? It falls back to the browser's own speech recognition (Chrome / Edge).
+//   Her ears not running? It falls back to the browser's own speech recognition (Chrome / Edge).
 //   While she talks the mic is ignored (so she does not hear herself), unless AIWorld.live.bargeIn = true.
 const LIVE = { on: false, mode: null, vad: null, rec: null, busy: false, quietUntil: 0, bargeIn: true, parts: [], joinTimer: 0, heardLang: '',
   // MULTI_LANG_V1 (29 Nov): 'auto' = any language (was 'en', which turned Hindi, Urdu, Spanish... into wrong English words).
@@ -2173,7 +2123,7 @@ function wavBlob(f32, rate) {                 // 16 kHz Float32 from the VAD -> 
   for (let i = 0; i < n; i++) { const s = Math.max(-1, Math.min(1, f32[i])); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
   return new Blob([buf], { type: 'audio/wav' });
 }
-async function whisper(f32) {                 // VoiceStudio speech-to-text (OpenAI style)
+async function whisper(f32) {                 // her ears (Whisper) speech-to-text (OpenAI style)
   const fd = new FormData(); fd.append('file', wavBlob(f32, 16000), 'speech.wav'); fd.append('model', LIVE.model); fd.append('language', LIVE.lang); fd.append('response_format', 'json');
   const r = await fetch(LIVE.sttUrl, { method: 'POST', headers: { Authorization: 'Bearer local' }, body: fd });
   if (!r.ok) throw new Error('transcription ' + r.status + ': ' + (await r.text()).slice(0, 200));
@@ -2336,7 +2286,7 @@ function sendHeard() {
   if (LIVE.bargeIn && sheTalks()) stopVoices();
   return deliverHeard(text);
 }
-async function startVad() {                   // best way: Silero VAD + VoiceStudio Whisper
+async function startVad() {                   // best way: Silero VAD + her ears (Whisper)
   if (!window.vad) {
     await loadScript('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.js');
     await loadScript('https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.29/dist/bundle.min.js');
@@ -2354,10 +2304,10 @@ async function startVad() {                   // best way: Silero VAD + VoiceStu
       try { const t = await whisper(audio); LIVE.busy = false; LIVE.fails = 0; await liveSaid(t); }
       catch (e) {
         LIVE.busy = false; LIVE.fails = (LIVE.fails || 0) + 1; liveIdle();
-        console.warn('VoiceStudio speech-to-text failed (' + LIVE.fails + ')', e);
-        if (LIVE.fails < 2) return;                    // one miss can be VoiceStudio busy: try again next time
+        console.warn('her ears (Whisper) speech-to-text failed (' + LIVE.fails + ')', e);
+        if (LIVE.fails < 2) return;                    // one miss can be her ears busy: try again next time
         console.warn('switching to the browser speech recognition');
-        stopVad(); if (!startBrowserRec()) { liveOff(); sayMain("I can't hear you. Start VoiceStudio, or use Chrome or Edge."); }
+        stopVad(); if (!startBrowserRec()) { liveOff(); sayMain("I can't hear you. Start my ears, or use Chrome or Edge."); }
       }
     },
   });
@@ -2388,10 +2338,10 @@ async function liveOn(prefer) {
   LIVE.on = true; liveText('Starting mic…');
   try { voiceCtx(); await startEchoLoop(); } catch (e) {}
   let ok = false;
-  if (prefer !== 'browser') {                    // VoiceStudio does the speech-to-text: is it running? if not, use the browser at once
+  if (prefer !== 'browser') {                    // her ears (Whisper) do the speech-to-text: running? if not, use the browser at once
     let stt = false; try { stt = (await fetch('v1/stt/health')).ok; } catch (e) {}
     if (stt) { try { ok = await startVad(); } catch (e) { console.warn('VAD could not start', e); } }
-    else console.log('live chat: VoiceStudio speech-to-text not running, using the browser speech recognition');
+    else console.log('live chat: her ears (Whisper) not running, using the browser speech recognition');
   }
   if (!ok) ok = startBrowserRec();
   if (!ok) { LIVE.on = false; liveIdle(); sayMain("Live talk can't start here. Allow the microphone, or use Chrome or Edge."); return false; }

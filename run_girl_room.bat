@@ -20,7 +20,7 @@ rem ---- 1. her voice: Piper teen girl voice on this laptop (girl_voice.py). Fir
 echo Getting her voice ready...
 "%PY%" girl_voice.py --setup
 if errorlevel 1 (echo Her voice could not be set up - she uses the browser voice.)
-rem VoiceStudio is no longer needed for her voice. If it is running, Live chat uses it for speech-to-text; if not, the browser does that.
+rem TWO_VOICES_V1: her voice = Piper here, Laomedeia (Gemini) in Live chat. Her HD voice and VoiceStudio were removed.
 
 rem ---- 2. COUNCIL_AUTOSTART_V1 (Imran, 27 Nov): AI Council Chat starts in its own terminal window, before the brain.
 rem      No browser tab opens. Close that terminal window to stop the council.
@@ -52,14 +52,6 @@ if errorlevel 1 (
   echo Brain is already running.
 )
 
-rem ---- her HD voice (OmniVoice, the engine inside VoiceStudio, without the app). Only if setup_her_voice.bat was run.
-rem her speed: above 1.0 is faster (1.1 = a bit peppier). Change it here.
-set HER_VOICE_SPEED=1.1
-if exist voice_env\Scripts\python.exe (
-  "%PY%" wait_for.py http://127.0.0.1:3901/health 0
-  if errorlevel 1 start "AI World - her HD voice (keep open)" /min voice_env\Scripts\python.exe her_voice.py
-)
-
 rem ---- her ears (Whisper large-v3-turbo on the GPU, HER_EARS_V1). Only if setup_her_ears.bat was run.
 if exist ears_env\Scripts\python.exe (
   "%PY%" wait_for.py http://127.0.0.1:3902/health 0
@@ -76,5 +68,5 @@ if not errorlevel 1 (
 )
 start "" http://localhost:8081/Girl_Room.html
 title AI World - room (keep this window open)
-rem page_server.py = the page + her VoiceStudio voice on the same address (the browser blocks port 3900 otherwise)
+rem page_server.py = the page + her voice (Piper) on the same address
 "%PY%" page_server.py 8081
