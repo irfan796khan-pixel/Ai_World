@@ -49,7 +49,6 @@ Opening the html file directly (file:///) does not work: the browser blocks load
 - `Girl_character_mixamo.glb` — the girl (65-bone Mixamo skeleton incl. fingers, 31 face shapes, a real openable mouth with teeth and tongue).
 - `Girl_character_mixamo_packed.glb` — the same girl packed with meshopt (14.6 MB instead of 62.6 MB). The page loads this one first; `Girl_Room.html?model=original` forces the big one.
 - `moves.json` — real motion from Imran's Mixamo clips (Idle, Walking, Running, Waving, Talking), baked so they fit her bones.
-- `kimodo_moves.json` — 20 extra AI moves (NVIDIA Kimodo): idle variety, gestures, emotions. See "AI moves" below.
 - `quick_replies.json` — 81 instant replies (496 trigger phrases, 243 answers), each tied to a face mood and body moves.
 - `run_girl_room.bat` — one click: her voice + AI Council + brain + her ears + room.
 - `page_server.py` — serves the room on 8081, makes her Piper voice on `/v1/audio/speech` (saves every line in `voice_cache/`) and passes listening to her ears.
@@ -217,14 +216,6 @@ The pasted numbers were made for another skeleton, so on her some arms went the 
 Idle, walking, running, waving and talking now come from Imran's Mixamo clips (`moves.json`). Her bones have other names (spine, thigh.L …) and some finger names are on the opposite hand in the file, so bones are matched by where they are on her body.
 Turning on the spot uses small walking steps, and her head turns first toward where she goes. The clumsy moves (trip, sit, knock, TV scare) still use the code moves, and the clips fade out while they run.
 To add a clip: download it from Mixamo as FBX, bake it with the same method into `moves.json` (new key), then use it in `mocapTick`.
-
-## AI moves (NVIDIA Kimodo) — `kimodo_moves.json`
-20 extra moves made by AI from text prompts with NVIDIA Kimodo (model Kimodo-SOMA-RP-v1, NVIDIA Open Model License, commercial use allowed), run free on the laptop GPU and moved onto her bones in Blender. Same format as `moves.json`, so the same blending plays them. Code: `KIMODO_CLIPS_V1` in Girl_Room.html.
-- Random idle variants are off: she does not start AI moves on her own. To turn them on, list names in `KCLIP.idleVariety` (then every 7 to 17 s she plays one once and fades back).
-- `AIWorld.playClip('laugh_01')` plays one on demand; `AIWorld.clips()` lists them. Brain animation names work too: `thumbs_up`, `facepalm`, `sad`, `angry`, `surprised`, `dance`, `stretch`, `bored`, `tired`, `waiting` (only when `ANIM_TO_ACTION` has no move with that name).
-- Moves: idle_bored/tired/waiting/happy/relaxed, stretch, walk_casual/tired/happy (in place), wave, shrug, facepalm, thumbsup, laugh, angry, surprised, sad, talk_gesture, sit_down, dance.
-- Fingers are not in these clips: they keep the curl from the Mixamo idle and follow the hand. `moves.json` is still needed (base idle, walking, running, talking, finger curl).
-- To make more: `tools/kimodo/` has the prompt list, the Blender retarget script (her rig is mirrored: she faces +Y and her ".L" bones sit on her right; the script finds forward from the toes and swaps sides) and the baker for `kimodo_moves.json`.
 
 ## The face door (voice and brain plug in here)
 Her face runs by itself with 4 layers mixed every frame: **mood** (from the brain's emotion), **alive** (natural blinks, sometimes double, tiny uneven movement), **talking** (mouth, brows and head follow her voice) and **action** (the clumsy moves set their own face).
