@@ -30,6 +30,7 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/meshopt_decoder.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
 </head>
 <body>
 <div id="status">loading the girl…</div>
@@ -146,6 +147,61 @@ const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.16, 12), n
 const book = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.24), new THREE.MeshStandardMaterial({ color: 0x7c3aed })); book.position.set(2.6, 0.445, -2.7); book.rotation.y = 0.3; room.add(book);
 glass.castShadow = true; book.castShadow = true;
 
+// ---------------------------------------------------------------- NEW_ROOM_V1 (Imran, 30 Nov): the real living room (room/interior_room.glb)
+// The new room is on by default. Old room: Girl_Room.html?room=old, or More > Room: Old. Sizes in metres, measured from the model:
+// inside walls x -3.13..3.09, z -3.82..3.54, ceiling 3.01. Window in the front wall (+z), x -1.2..1.2, y 0.6..1.85.
+// Her lamp, TV, whiteboard, ball, glass, book and coffee table are moved here BEFORE their home spots are saved below.
+// RM = the room's numbers that used to be written into the code (old room values are the defaults).
+const NEWROOM = !/[?&]room=old\b/.test(location.search) && (() => { try { return localStorage.getItem('aiworld_room') !== 'old'; } catch (e) { return true; } })();
+const RM = {
+  bounds: { x0: -6.7, x1: 6.7, z0: -5.8, z1: 6.7 },          // things that fly stop here
+  nav: { x0: -6.3, x1: 6.3, z0: -6.3, z1: 6.3 },             // where she can walk
+  stand: { x0: -6.3, x1: 6.3, z0: -5.4, z1: 6.2 },           // kick / tap / rain limits
+  cine: { x0: -6.5, x1: 6.5, z0: -6.5, z1: 6.5, y0: 0.35, y1: 5.4 },
+  supports: [{ x0: 0.5, x1: 3.9, z0: -5.2, z1: -4.0, y: 0.45 }, { x0: -6.85, x1: -6.35, z0: -1.0, z1: 1.0, y: 0.6 }],
+  tableTop: 0.42, tbl: { px: 3.05, h: 0.42, w: 1.7 },        // coffee table: far edge it tips over, height, width
+  place: { sofa: [2.2, -4.55], window: [-3, -4.9], plant: [-4.4, -3.9], tv: [-5.9, 0], lamp: [4.8, -4.7], board: [1.2, -5.3] },
+  tvCam: { goal: [-0.6, 2.2, 4.4], look: [-5.3, 1.6, 0.8] }, shelfCam: { goal: [-1.2, 2.4, 3.6], look: [-6.0, 1.4, 1.6] },
+  stage: { x: -4.5, z: 1.5 }, sculptTable: { x: 2.2, y: 0.425, z: -2.72 }, statue: { x: 1.5, z: 0.2 },
+};
+ROOM_SPOTS.lamp = { x: 4.6, z: -4.4, name: 'Floor Lamp' };
+if (NEWROOM) {
+  Object.assign(RM, {
+    bounds: { x0: -3.0, x1: 2.95, z0: -3.7, z1: 3.4 },
+    nav: { x0: -2.8, x1: 2.75, z0: -3.5, z1: 3.2 },
+    stand: { x0: -2.7, x1: 2.6, z0: -3.4, z1: 3.1 },
+    cine: { x0: -2.95, x1: 2.9, z0: -3.65, z1: 3.4, y0: 0.35, y1: 2.85 },
+    supports: [{ x0: 1.85, x1: 2.75, z0: -1.3, z1: 1.7, y: 0.45 }, { x0: 1.1, x1: 1.9, z0: 0.9, z1: 1.72, y: 0.45 },
+               { x0: -3.03, x1: -2.17, z0: -1.37, z1: 1.64, y: 0.75 }],
+    tableTop: 0.245, tbl: { px: -0.1, h: 0.245, w: 0.89 },
+    place: { sofa: [2.4, 0.2], window: [0, 3.15], plant: [2.0, 2.6], tv: [-1.9, 0.13], lamp: [2.3, -1.8], board: [0.9, -3.4] },
+    tvCam: { goal: [1.35, 1.75, 0.75], look: [-3.0, 1.45, 0.13] }, shelfCam: { goal: [0.6, 1.8, 0.9], look: [-2.9, 1.2, 2.6] },
+    stage: { x: -1.55, z: 1.9 }, sculptTable: { x: -0.545, y: 0.25, z: 0.03 }, statue: { x: 0.55, z: 2.0 },
+  });
+  Object.assign(ROOM_SPOTS, {
+    center: { x: 0.5, z: 0.1, name: 'Middle of the room' },
+    sofa: { x: 1.5, z: -0.3, name: 'Sofa', face: -Math.PI / 2 },        // sits facing the TV; the seat is behind her (+x)
+    window: { x: 0, z: 2.95, name: 'Window', face: 0 },
+    plant: { x: 1.45, z: 2.75, name: 'Indoor Plant', face: Math.PI / 2 },
+    front: { x: 0.3, z: 1.9, name: 'Right in Front of You' },
+    tv: { x: -1.58, z: 0.13, name: 'TV', face: -Math.PI / 2 },
+    ball: { x: 0.2, z: 2.3, name: 'Ball' },
+    table: { x: -1.45, z: 0.03, name: 'Coffee Table', face: Math.PI / 2 },
+    lamp: { x: 2.15, z: -1.8, name: 'Floor Lamp', face: Math.PI / 2 },
+  });
+  // the old room's walls, floor and furniture are hidden (the model has its own)
+  for (const m of [floor, rug, backWall, leftWall, winFrame, winGlass, sofaBase, sofaBack, pot, leaves, tvStand]) m.visible = false;
+  // TV on the wall above the TV stand (faces +x like before), lamp next to the sofa, whiteboard on the back wall
+  tvFrame.position.set(-3.10, 1.6, 0.13); tv.position.set(-3.055, 1.6, 0.13);
+  lampPole.position.set(2.75, 0.75, -1.8); lampPole.scale.set(1, 0.88, 1); lampBulb.position.set(2.75, 1.42, -1.8); lampBulb.scale.setScalar(0.35);
+  lampLight.position.set(2.75, 1.62, -1.8);
+  board.position.set(0.9, 1.75, -3.79); boardFrame.position.set(0.9, 1.75, -3.81);
+  // coffee table = the model's table (it is attached to this box when the room has loaded, so the flip still works)
+  table.geometry.dispose(); table.geometry = new THREE.BoxGeometry(0.89, 0.245, 1.04); table.position.set(-0.545, 0.1225, 0.03);
+  ball.position.set(0.6, 0.16, 2.3); glass.position.set(-0.75, 0.325, -0.18); book.position.set(-0.3, 0.27, 0.3);
+  camera.position.set(0.35, 1.75, 3.25); controls.target.set(-0.35, 1.0, -0.5); controls.update();
+}
+
 // ---------------------------------------------------------------- simple physics for small things (they fall, bounce, roll, break)
 const GRAVITY = 9.8;
 const props = [];
@@ -164,9 +220,8 @@ const glassProp = addProp(glass, { r: 0.07, bounce: 0.2, breakable: true });
 const bookProp = addProp(book, { r: 0.025, bounce: 0.1, flat: true });
 // height of whatever is under a point (floor, coffee table, sofa seat, TV stand)
 function supportY(x, z) {
-  if (x > TBL.rect.x0 && x < TBL.rect.x1 && z > TBL.rect.z0 && z < TBL.rect.z1) return 0.42;   // coffee table (moves when she flips it)
-  if (x > 0.5 && x < 3.9 && z > -5.2 && z < -4.0) return 0.45;
-  if (x > -6.85 && x < -6.35 && z > -1.0 && z < 1.0) return 0.6;
+  if (x > TBL.rect.x0 && x < TBL.rect.x1 && z > TBL.rect.z0 && z < TBL.rect.z1) return RM.tableTop;   // coffee table (moves when she flips it)
+  for (const s of RM.supports) if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) return s.y;              // sofa seat, TV stand (NEW_ROOM_V1)
   return 0;
 }
 function pushProp(p, vx, vy, vz, spin = 6) {
@@ -210,10 +265,11 @@ function physicsTick(dt) {
     const m = p.mesh;
     p.v.y -= GRAVITY * dt;
     m.position.addScaledVector(p.v, dt);
-    if (m.position.x < -6.7) { m.position.x = -6.7; p.v.x *= -0.5; }
-    if (m.position.x > 6.7) { m.position.x = 6.7; p.v.x *= -0.5; }
-    if (m.position.z < -5.8) { m.position.z = -5.8; p.v.z *= -0.5; }
-    if (m.position.z > 6.7) { m.position.z = 6.7; p.v.z *= -0.5; }
+    const B = RM.bounds;   // NEW_ROOM_V1: the room's walls
+    if (m.position.x < B.x0) { m.position.x = B.x0; p.v.x *= -0.5; }
+    if (m.position.x > B.x1) { m.position.x = B.x1; p.v.x *= -0.5; }
+    if (m.position.z < B.z0) { m.position.z = B.z0; p.v.z *= -0.5; }
+    if (m.position.z > B.z1) { m.position.z = B.z1; p.v.z *= -0.5; }
     const ground = supportY(m.position.x, m.position.z) + p.r;
     let onGround = false;
     if (m.position.y <= ground) {
@@ -659,10 +715,18 @@ const OBSTACLES = [
   { x0: 1.35, x1: 3.05, z0: -3.25, z1: -2.35 },  // coffee table
   { x0: -5.48, x1: -4.92, z0: -4.78, z1: -4.22 } // plant pot
 ];
+if (NEWROOM) OBSTACLES.splice(0, OBSTACLES.length,       // NEW_ROOM_V1 (the coffee table must stay number 1: the flip moves it)
+  { x0: 1.85, x1: 3.1, z0: -1.34, z1: 1.77 },             // sofa (main part, against the right wall)
+  { x0: -0.99, x1: -0.1, z0: -0.49, z1: 0.55 },           // coffee table
+  { x0: 2.15, x1: 2.85, z0: 2.4, z1: 3.2 },               // plant pot
+  { x0: 1.09, x1: 1.85, z0: 0.85, z1: 1.77 },             // sofa chaise
+  { x0: -3.13, x1: -2.17, z0: -1.37, z1: 1.64 },          // TV stand
+  { x0: -3.13, x1: -1.06, z0: -3.82, z1: -2.14 },         // stairs
+  { x0: 2.55, x1: 2.95, z0: -2.0, z1: -1.6 });            // floor lamp
 const BODY_RADIUS = 0.35;
 const GRID = 0.2, HALF = 6.3;
 function cellBlocked(x, z) {
-  if (Math.abs(x) > HALF || Math.abs(z) > HALF) return true;
+  if (x < RM.nav.x0 || x > RM.nav.x1 || z < RM.nav.z0 || z > RM.nav.z1) return true;   // NEW_ROOM_V1: the room's walls
   return OBSTACLES.some(o => x > o.x0 - BODY_RADIUS && x < o.x1 + BODY_RADIUS &&
                              z > o.z0 - BODY_RADIUS && z < o.z1 + BODY_RADIUS);
 }
@@ -778,7 +842,7 @@ function startAction(a) {
   else if (a.trip !== undefined) { a._kind = 'trip'; a._dur = 3.6; a._slid = 0; }
   else if (a.sit !== undefined) {
     const miss = a.sit === 'miss', hold = +a.time || 3;
-    act.queue.unshift({ walk: 'sofa', _sub: true }, { face: 0, _sub: true },
+    act.queue.unshift({ walk: 'sofa', _sub: true }, { face: ROOM_SPOTS.sofa.face !== undefined ? ROOM_SPOTS.sofa.face * 180 / Math.PI : 0, _sub: true },   // NEW_ROOM_V1: back to the seat
       { _kind: 'sit', _mode: miss ? 'miss' : 'sofa', _hold: hold, _dur: miss ? 4.4 : 2.4 + hold, _report: a });
     a._expanded = true; return finishAction();
   }
@@ -1052,7 +1116,7 @@ function clumsyTick(t, dt) {
     girl.rotation.x = -0.12 * Math.max(hop1, hop2);
     const scare = boo ? 1 : clamp01(T / 0.1) * (1 - ease(k(0.45, 1.3)));
     if (scare > 0) arms(0.7, 0.9, 0.3, scare);
-    if (T > 0.5) turnToward(Math.atan2(-6.8 - girl.position.x, 0 - girl.position.z), dt, 3);
+    if (T > 0.5) turnToward(Math.atan2(POINT_AT.tv.x - girl.position.x, POINT_AT.tv.z - girl.position.z), dt, 3);
     if (boo || T < 1.3) face({ jawOpen: 0.9, mouthFunnel: 0.5, blink: boo ? 0 : undefined });
     else face({ jawOpen: 0.1, mouthFrownLeft: 0.4, mouthFrownRight: 0.4 });
   }
@@ -1068,6 +1132,10 @@ const POINT_AT = {    // where the real objects are (ROOM_SPOTS are the places s
   tv: { x: -6.8, y: 1.9, z: 0 }, sofa: { x: 2.2, y: 0.6, z: -4.6 }, plant: { x: -5.2, y: 0.85, z: -4.5 }, window: { x: -3, y: 3.2, z: -5.95 },
   table: { x: 2.2, y: 0.42, z: -2.8 }, ball: { x: -1.6, y: 0.16, z: 1.6 }, lamp: { x: 5.4, y: 1.8, z: -5.3 }, board: { x: 1.2, y: 2.6, z: -5.84 }, center: { x: 0, y: 0, z: 0 }, front: { x: 0, y: 0, z: 1.7 }
 };
+if (NEWROOM) Object.assign(POINT_AT, {                     // NEW_ROOM_V1
+  tv: { x: -3.05, y: 1.6, z: 0.13 }, sofa: { x: 2.4, y: 0.6, z: 0.2 }, plant: { x: 2.45, y: 0.8, z: 2.75 }, window: { x: 0, y: 1.25, z: 3.54 },
+  table: { x: -0.55, y: 0.25, z: 0.03 }, ball: { x: 0.6, y: 0.16, z: 2.3 }, lamp: { x: 2.75, y: 1.5, z: -1.8 }, board: { x: 0.9, y: 1.75, z: -3.79 },
+  center: { x: 0.5, y: 0, z: 0.1 }, front: { x: 0.3, y: 0, z: 1.9 } });
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
 const fingerAxis = {};            // bone name -> local axis to curl around (sign included)
 // side 'L' / 'R' = the fingers hanging from bones.handL / bones.handR (in her file the "Right…" finger names hang from hand.L, so names are not trusted)
@@ -2641,19 +2709,19 @@ function flyTick(dt) {
 }
 
 // ---------------------------------------------------------------- the coffee table can be flipped (it tips over its far edge twice and lands upside down)
-const TBL = { home: { pos: table.position.clone(), rot: table.rotation.clone() }, flipped: false, a: 0, rect: { x0: 1.35, x1: 3.05, z0: -3.25, z1: -2.35 } };
+const TBL = { home: { pos: table.position.clone(), rot: table.rotation.clone() }, flipped: false, a: 0, rect: NEWROOM ? { x0: -0.99, x1: -0.1, z0: -0.49, z1: 0.55 } : { x0: 1.35, x1: 3.05, z0: -3.25, z1: -2.35 } };
 const TABLE_RECT_HOME = { ...TBL.rect };
 function setTableAngle(a) {
-  const P1 = V3(3.05, 0, 0), C0 = V3(TBL.home.pos.x, TBL.home.pos.y, 0);
+  const P1 = V3(RM.tbl.px, 0, 0), C0 = V3(TBL.home.pos.x, TBL.home.pos.y, 0);   // NEW_ROOM_V1: far edge of the real table
   const rot = (v, th) => V3(v.x * Math.cos(th) - v.y * Math.sin(th), v.x * Math.sin(th) + v.y * Math.cos(th), 0);
   let c;
   if (a <= Math.PI / 2) c = P1.clone().add(rot(C0.clone().sub(P1), -a));
-  else { const Cmid = P1.clone().add(rot(C0.clone().sub(P1), -Math.PI / 2)), P2 = V3(3.05 + 0.42, 0, 0); c = P2.clone().add(rot(Cmid.clone().sub(P2), -(a - Math.PI / 2))); }
+  else { const Cmid = P1.clone().add(rot(C0.clone().sub(P1), -Math.PI / 2)), P2 = V3(RM.tbl.px + RM.tbl.h, 0, 0); c = P2.clone().add(rot(Cmid.clone().sub(P2), -(a - Math.PI / 2))); }
   table.position.set(c.x, c.y, TBL.home.pos.z); table.rotation.set(0, 0, -a); TBL.a = a;
 }
 function tableFlipped(on) {
   TBL.flipped = on;
-  Object.assign(TBL.rect, on ? { x0: 3.47, x1: 5.17 } : { x0: TABLE_RECT_HOME.x0, x1: TABLE_RECT_HOME.x1 });
+  Object.assign(TBL.rect, on ? { x0: RM.tbl.px + RM.tbl.h, x1: RM.tbl.px + RM.tbl.h + RM.tbl.w } : { x0: TABLE_RECT_HOME.x0, x1: TABLE_RECT_HOME.x1 });
   OBSTACLES[1].x0 = TBL.rect.x0; OBSTACLES[1].x1 = TBL.rect.x1;   // she walks around it where it lies now
   if (!on) setTableAngle(0); else setTableAngle(Math.PI);
 }
@@ -2676,15 +2744,15 @@ const NUMS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, 
 function placeXZ(word) {
   const w = (word || '').toLowerCase();
   if (/table/.test(w)) return { x: (TBL.rect.x0 + TBL.rect.x1) / 2, z: (TBL.rect.z0 + TBL.rect.z1) / 2, name: 'table' };
-  if (/sofa|couch/.test(w)) return { x: 2.2, z: -4.55, name: 'sofa' };
-  if (/window/.test(w)) return { x: -3, z: -4.9, name: 'window' };
-  if (/plant/.test(w)) return { x: -4.4, z: -3.9, name: 'plant' };
-  if (/tv|television/.test(w)) return { x: -5.9, z: 0, name: 'tv' };
-  if (/lamp/.test(w)) return { x: 4.8, z: -4.7, name: 'lamp' };
-  if (/board/.test(w)) return { x: 1.2, z: -5.3, name: 'board' };
+  if (/sofa|couch/.test(w)) return { x: RM.place.sofa[0], z: RM.place.sofa[1], name: 'sofa' };
+  if (/window/.test(w)) return { x: RM.place.window[0], z: RM.place.window[1], name: 'window' };
+  if (/plant/.test(w)) return { x: RM.place.plant[0], z: RM.place.plant[1], name: 'plant' };
+  if (/tv|television/.test(w)) return { x: RM.place.tv[0], z: RM.place.tv[1], name: 'tv' };
+  if (/lamp/.test(w)) return { x: RM.place.lamp[0], z: RM.place.lamp[1], name: 'lamp' };
+  if (/board/.test(w)) return { x: RM.place.board[0], z: RM.place.board[1], name: 'board' };
   if (/ball/.test(w)) return { x: ball.position.x + 0.4, z: ball.position.z, name: 'ball' };
   if (/\bme\b|camera|front/.test(w)) { const c = camera.position; const d = V3(-c.x, 0, -c.z).normalize(); return { x: c.x + d.x * 1.8, z: c.z + d.z * 1.8, name: 'front' }; }
-  if (/middle|center|centre|rug/.test(w)) return { x: 0, z: 0, name: 'center' };
+  if (/middle|center|centre|rug/.test(w)) return { x: ROOM_SPOTS.center.x, z: ROOM_SPOTS.center.z, name: 'center' };
   const f = forward(); return { x: girl.position.x + f.x * 0.9, z: girl.position.z + f.z * 0.9, name: 'her' };   // "near her", "floor", nothing said
 }
 function parseBuild(text) {
@@ -2747,7 +2815,7 @@ function build(spec) {
   if (spec.clear) { clearSpawned(); say(pick(LINES.clear)); return; }
   if (spec.rain) {
     say(spec.rain === 'ball' ? "It's raining balls!" : "It's raining boxes!");
-    for (let i = 0; i < 15; i++) setTimeout(() => spawnNow({ shape: spec.rain, size: 0.2 + Math.random() * 0.15, color: 'rainbow', count: 1 }, { x: (Math.random() - 0.5) * 8, z: (Math.random() - 0.5) * 7 - 1 }), i * 120);
+    for (let i = 0; i < 15; i++) setTimeout(() => spawnNow({ shape: spec.rain, size: 0.2 + Math.random() * 0.15, color: 'rainbow', count: 1 }, { x: RM.stand.x0 + 0.3 + Math.random() * (RM.stand.x1 - RM.stand.x0 - 0.6), z: RM.stand.z0 + 0.3 + Math.random() * (RM.stand.z1 - RM.stand.z0 - 0.6) }), i * 120);
     return;
   }
   const sp = spec.spawn; const pos = placeXZ(sp.at);
@@ -2776,7 +2844,7 @@ function sassStart(a) {
     if (kind === 'cross') { act.queue.unshift({ face: 'camera', _sub: true }, { _kind: 'cross', _dur: 3.6, _report: a, _quiet: a.quiet }); }
     else if (kind === 'tap') {
       const c = camera.position, d = V3(girl.position.x - c.x, 0, girl.position.z - c.z); if (d.lengthSq() < 0.01) d.set(0, 0, -1); d.normalize();
-      const x = Math.max(-5.8, Math.min(5.8, c.x + d.x * 1.05)), z = Math.max(-5.5, Math.min(5.8, c.z + d.z * 1.05));
+      const x = Math.max(RM.stand.x0 + 0.5, Math.min(RM.stand.x1 - 0.5, c.x + d.x * 1.05)), z = Math.max(RM.stand.z0 - 0.1, Math.min(RM.stand.z1 - 0.4, c.z + d.z * 1.05));
       act.queue.unshift({ walk: { x, z }, _sub: true }, { face: 'camera', _sub: true }, { _kind: 'tap', _dur: 4.4, _report: a });
     } else if (kind === 'throw') { act.queue.unshift({ walk: 'table', _sub: true }, { _kind: 'throwglass', _dur: 3.4, _report: a }); }
     a._expanded = true; finishAction(); return true;
@@ -3098,10 +3166,11 @@ window.AIWorld.afterRender.push(shakeAfter);
 //   API         AIWorld.shelf.books() / reload() / add(file) / open(name)
 //               AIWorld.holo.explain("topic") / show({title, steps, build}) / hide() / builds()
 // ============================================================================
-ROOM_SPOTS.shelf = { x: -5.75, z: 3.0, name: 'Memory Shelf', face: -Math.PI / 2 };
-POINT_AT.shelf = { x: -6.7, y: 1.3, z: 3.0 };
-OBSTACLES.push({ x0: -7.0, x1: -6.35, z0: 2.05, z1: 3.95 });   // bookshelf
-OBSTACLES.push({ x0: 3.75, x1: 4.75, z0: 0.35, z1: 1.35 });    // bean bag
+ROOM_SPOTS.shelf = NEWROOM ? { x: -2.1, z: 2.58, name: 'Memory Shelf', face: -Math.PI / 2 } : { x: -5.75, z: 3.0, name: 'Memory Shelf', face: -Math.PI / 2 };
+POINT_AT.shelf = NEWROOM ? { x: -2.91, y: 1.3, z: 2.58 } : { x: -6.7, y: 1.3, z: 3.0 };
+if (NEWROOM) OBSTACLES.push({ x0: -3.13, x1: -2.6, z0: 1.64, z1: 3.54 });   // bookshelf (left wall, by the window)
+else { OBSTACLES.push({ x0: -7.0, x1: -6.35, z0: 2.05, z1: 3.95 });   // bookshelf
+  OBSTACLES.push({ x0: 3.75, x1: 4.75, z0: 0.35, z1: 1.35 }); }    // bean bag
 
 // ---------------------------------------------------------------- 7a. cozy room
 const COZY = { group: new THREE.Group(), lights: [], glow: [], t: 0 };
@@ -3215,10 +3284,12 @@ MOOD.plain = { tone: renderer.toneMapping, exp: renderer.toneMappingExposure, wa
   const pot2 = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.09, 0.16, 12), mat(0xfecdd3)); pot2.position.set(-6.68, 2.4, 2.4); E.add(pot2);
   for (let i = 0; i < 7; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mat(0x4ade80)); leaf.position.set(-6.6 + Math.sin(i) * 0.08, 2.48 - i * 0.07, 2.4 + Math.cos(i * 1.7) * 0.1); E.add(leaf); }
 }
-// three-point lighting (podcast / interview style), always arranged around her and the camera:
-//   KEY   soft light 45 degrees to the camera's right, a little above her eyes (the main light)
-//   FILL  opposite side, at eye level, half as bright as the key (2:1 ratio, so the face keeps some shape)
-//   EDGE  behind her and above, opposite the key, a thin bright rim on hair and shoulders so she pops from the wall
+// three-point lighting (podcast / interview style), always arranged around her and the camera.
+// PODCAST_3POINT_V1 (Imran, 30 Nov, with his diagram): key camera-LEFT, fill camera-right, back light behind her on the left.
+// The lights stay the same at every time of day: the room gets dark at night, she stays lit like a podcast host.
+//   KEY   soft light 45 degrees to the camera's LEFT, a little above her eyes (the main light)
+//   FILL  camera-right, at eye level, half as bright as the key (2:1 ratio, so the face keeps some shape)
+//   BACK  behind her and above, on the left, a thin bright rim on hair and shoulders so she pops from the wall
 //   PRACTICALS  the lamp, fairy lights and neon sign that are visible in the room
 // All warm white, so the colors match. AIWorld.lights({key:1, fill:0.5, edge:1.2}) changes them, AIWorld.lights(false) turns the rig off.
 const RIG = { on: true, key: 1.0, fill: 0.5, edge: 1.3 };
@@ -3231,7 +3302,7 @@ window.AIWorld.onFrame.push(() => {
   const head = bones.spine006 ? bones.spine006.getWorldPosition(V3(0, 0, 0)) : girl.position.clone().setY(1.5);
   const toCam = V3(camera.position.x - head.x, 0, camera.position.z - head.z); if (toCam.lengthSq() < 1e-4) toCam.set(0, 0, 1); toCam.normalize();
   const right = V3(toCam.z, 0, -toCam.x), c = Math.SQRT1_2;
-  const keyDir = toCam.clone().multiplyScalar(c).addScaledVector(right, c), fillDir = toCam.clone().multiplyScalar(c).addScaledVector(right, -c);
+  const keyDir = toCam.clone().multiplyScalar(c).addScaledVector(right, -c), fillDir = toCam.clone().multiplyScalar(c).addScaledVector(right, c);   // PODCAST_3POINT_V1: key left, fill right
   RIG.keyL.position.copy(head).addScaledVector(keyDir, 2.4); RIG.keyL.position.y += 0.55; RIG.keyL.target.position.copy(head);
   RIG.fillL.position.copy(head).addScaledVector(fillDir, 2.4); RIG.fillL.position.y += 0.1; RIG.fillL.target.position.copy(head);
   RIG.edgeL.position.copy(head).addScaledVector(toCam, -1.6).addScaledVector(right, -0.9); RIG.edgeL.position.y += 1.3; RIG.edgeL.target.position.copy(head).setY(head.y - 0.25);
@@ -3239,6 +3310,7 @@ window.AIWorld.onFrame.push(() => {
   RIG.keyL.intensity = 0.75 * RIG.key * k; RIG.fillL.intensity = 0.75 * RIG.fill * k; RIG.edgeL.intensity = 1.4 * RIG.edge * k;
 });
 function applyMood(cozy) {
+  if (NEWROOM) { MOOD.extra.visible = false; COZY.group.visible = false; return; }   // NEW_ROOM_V1: the new room has its own lighting (script newRoom)
   const P = MOOD.plain;
   MOOD.extra.visible = cozy;
   renderer.toneMapping = cozy ? THREE.ACESFilmicToneMapping : P.tone; renderer.toneMappingExposure = cozy ? 0.9 : P.exp;
@@ -3295,6 +3367,8 @@ room.add(SHELF.group);
   label.position.set(-6.48, 2.45, 3.0); label.rotation.y = Math.PI / 2; G.add(label);
 }
 const SHELF_ROWS = [0.06, 0.62, 1.17, 1.72], SHELF_Z0 = 2.14, SHELF_Z1 = 3.86;
+const SHELF_SHIFT = NEWROOM ? V3(3.79, 0, -0.42) : V3(0, 0, 0);   // NEW_ROOM_V1: the shelf (and its books) move to the new left wall
+SHELF.group.position.copy(SHELF_SHIFT);
 const BOOK_COLORS = ['#f472b6', '#60a5fa', '#34d399', '#fbbf24', '#a78bfa', '#f87171', '#22d3ee', '#fb923c', '#e879f9', '#4ade80'];
 function spineTexture(title, color, kind) {
   const cv = document.createElement('canvas'); cv.width = 64; cv.height = 256; const c = cv.getContext('2d');
@@ -3408,7 +3482,7 @@ function bookFlyStart(m, onTV) { BOOKFX.m = m; BOOKFX.t = 0; BOOKFX.onTV = onTV;
 window.AIWorld.onFrame.push((t, dt) => {
   const m = BOOKFX.m; if (!m) return;
   BOOKFX.t += dt; const T = BOOKFX.t, k = (s, e) => clamp01((T - s) / (e - s));
-  const home = BOOKFX.from, out = home.clone().add(V3(0.45, 0.15, 0)), up = V3(-5.9, 1.95, 2.0), tvp = V3(-6.6, 1.9, 0);
+  const home = BOOKFX.from, out = home.clone().add(V3(0.45, 0.15, 0)), up = NEWROOM ? V3(-2.1, 1.9, 1.4).sub(SHELF_SHIFT) : V3(-5.9, 1.95, 2.0), tvp = NEWROOM ? V3(-2.95, 1.6, 0.13).sub(SHELF_SHIFT) : V3(-6.6, 1.9, 0);
   const glow = 0.5 + 0.5 * Math.sin(T * 10);
   if (m.material[0].emissive) m.material[0].emissiveIntensity = 0.4 + 0.6 * glow;
   if (T < 0.6) m.position.lerpVectors(home, out, ease(k(0, 0.6)));
@@ -3437,7 +3511,7 @@ function openBook(query) {
 const CAMG = { goal: null, look: null, save: null, back: 0 };
 function camShot(name, holdS) {
   if (!CAMG.save) CAMG.save = { pos: camera.position.clone(), look: controls.target.clone() };
-  if (name === 'shelf') { CAMG.goal = V3(-1.2, 2.4, 3.6); CAMG.look = V3(-6.0, 1.4, 1.6); }
+  if (name === 'shelf') { CAMG.goal = V3(...RM.shelfCam.goal); CAMG.look = V3(...RM.shelfCam.look); }
   CAMG.back = performance.now() + (holdS || 9) * 1000;
 }
 window.AIWorld.onFrame.push((t, dt) => {
@@ -3511,7 +3585,7 @@ function kickPlan() {
   if (aim.lengthSq() < 0.01) aim.set(me.x - b.x, 0, me.z - b.z).multiplyScalar(-1);
   aim.normalize();
   const stand = V3(b.x - aim.x * 0.5, 0, b.z - aim.z * 0.5);
-  stand.x = Math.max(-6.3, Math.min(6.3, stand.x)); stand.z = Math.max(-5.4, Math.min(6.2, stand.z));
+  stand.x = Math.max(RM.stand.x0, Math.min(RM.stand.x1, stand.x)); stand.z = Math.max(RM.stand.z0, Math.min(RM.stand.z1, stand.z));
   return { stand, aim, face: Math.atan2(aim.x, aim.z) * 180 / Math.PI };
 }
 window.AIWorld.onFrame.push((t, dt) => {
@@ -3538,7 +3612,7 @@ function ROOM_CMD(text, firstPerson) {
   if (has(/\b(kick|shoot|boot|punt|throw|toss|pass)\b.*\bball\b|\bball\b.*\b(kick|shoot)\b/)) return { acts: [{ kick: 'ball' }], say: ['Kick incoming.', 'Watch the form. Ignore the result.', 'Ball, meet foot.', 'One kick, coming up.'] };
   const off = has(/\b(off|out|kill|dark|darker)\b/), on = has(/\b(on|up|bright|brighter)\b/);
   if (has(/\b(lamp|light|lights)\b/) && has(/\b(turn|switch|put|flip|lights? (on|off)|light (on|off)|on|off)\b/) && (on || off))
-    return { acts: [{ walk: { x: 4.6, z: -4.4 } }, { point: { x: 5.4, y: 1.8, z: -5.3 }, time: 0.8 }, { lamp: !off }, { face: 'camera' }], say: off ? ['Lights down.', 'Mood lighting, coming up.'] : ['Light on.', 'Let there be lamp.'] };
+    return { acts: [{ walk: { x: ROOM_SPOTS.lamp.x, z: ROOM_SPOTS.lamp.z } }, { point: { ...POINT_AT.lamp }, time: 0.8 }, { lamp: !off }, { face: 'camera' }], say: off ? ['Lights down.', 'Mood lighting, coming up.'] : ['Light on.', 'Let there be lamp.'] };
   if (has(/\b(tv|television|telly)\b/) && (on || off) && !has(/\b(walk|go)\b/))
     return { acts: [{ walk: 'tv' }, { face: 'tv' }, { point: 'tv', time: 1 }, { tv: !off }, { face: 'camera' }], say: off ? ['TV off.', 'Screen nap time.'] : ['TV on.', 'Screen on. Let us see.'] };
   let m;
@@ -3567,7 +3641,7 @@ function brainActs(list) {
       case 'walk': if (spots.includes(tg)) out.push({ walk: tg }); break;
       case 'kick': out.push({ kick: 'ball' }); break;
       case 'sit': out.push(tg === 'miss' ? { sit: 'miss' } : { sit: 'sofa', time: 4 }); break;
-      case 'lamp_on': case 'lamp_off': out.push({ walk: { x: 4.6, z: -4.4 } }, { point: { x: 5.4, y: 1.8, z: -5.3 }, time: 0.8 }, { lamp: a.do === 'lamp_on' }); break;
+      case 'lamp_on': case 'lamp_off': out.push({ walk: { x: ROOM_SPOTS.lamp.x, z: ROOM_SPOTS.lamp.z } }, { point: { ...POINT_AT.lamp }, time: 0.8 }, { lamp: a.do === 'lamp_on' }); break;
       case 'tv_on': case 'tv_off': out.push({ walk: 'tv' }, { face: 'tv' }, { point: 'tv', time: 1 }, { tv: a.do === 'tv_on' }); break;
       case 'tv_text': out.push({ walk: 'tv' }, { face: 'tv' }, { point: 'tv', time: 1 }, { tv: tx.slice(0, 60) || ' ' }); break;
       case 'write_board': out.push({ walk: 'table' }, { board: tx.slice(0, 60) }, { point: { x: 1.2, y: 2.6, z: -5.9 }, time: 1.2 }); break;
@@ -3660,7 +3734,7 @@ const CINE_SHOTS = {
   orbitMed: { a: -25, d: [2.4, 2.4], h: [1.6, 1.7], look: 'chest', w: [1, 2, 2], orbit: 35 }
 };
 function cineHead() { const p = V3(0, 0, 0); if (bones.spine006) bones.spine006.getWorldPosition(p); else p.set(girl.position.x, girl.position.y + 1.5, girl.position.z); return p; }
-function cineClamp(p) { p.x = THREE.MathUtils.clamp(p.x, -6.5, 6.5); p.z = THREE.MathUtils.clamp(p.z, -6.5, 6.5); p.y = THREE.MathUtils.clamp(p.y, 0.35, 5.4); return p; }
+function cineClamp(p) { const C = RM.cine; p.x = THREE.MathUtils.clamp(p.x, C.x0, C.x1); p.z = THREE.MathUtils.clamp(p.z, C.z0, C.z1); p.y = THREE.MathUtils.clamp(p.y, C.y0, C.y1); return p; }
 function cineMode() {
   if (typeof sheTalks === 'function' && sheTalks()) return 0;
   if (CINE.prev && CINE.prev.distanceTo(girl.position) > 0.004) return 1;
@@ -3922,7 +3996,7 @@ window.addEventListener('resize', () => {
   const W = 768, H = 432, NS = 'http://www.w3.org/2000/svg';
   const BR = () => String(window.AIWorld.brainUrl || 'http://localhost:5005/brain').replace(/\/brain$/, '');
   const TVX = { anim: null, run: 0, last: 0, cache: new Map(), meas: null, lessonRun: 0 };
-  const STAGE = { x: -4.5, z: 1.5 };                       // where she stands to present: next to the TV, facing the class
+  const STAGE = { x: RM.stage.x, z: RM.stage.z };          // where she stands to present: next to the TV, facing the class (NEW_ROOM_V1)
   window.AIWorld.ROOM_SPOTS = ROOM_SPOTS; ROOM_SPOTS.stage = { x: STAGE.x, z: STAGE.z, name: 'Next to the TV' };
   const ctx = () => tvCanvas.getContext('2d');
   // TV_AWARE_V1: she always knows what is on her TV. ROOMSTATE.tvText goes to the brain with every message (roomNow),
@@ -4114,7 +4188,7 @@ window.addEventListener('resize', () => {
   }
   function tvShot(hold) {                                  // camera: her and the TV together
     if (!CAMG.save) CAMG.save = { pos: camera.position.clone(), look: controls.target.clone() };
-    CAMG.goal = V3(-0.6, 2.2, 4.4); CAMG.look = V3(-5.3, 1.6, 0.8); CAMG.back = performance.now() + (hold || 8) * 1000;
+    CAMG.goal = V3(...RM.tvCam.goal); CAMG.look = V3(...RM.tvCam.look); CAMG.back = performance.now() + (hold || 8) * 1000;
   }
 
   // ---- lessons on the TV (the wrist hologram is gone)
@@ -4587,7 +4661,7 @@ window.addEventListener('resize', () => {
 // ============================================================================
 (function () {
   const BR = () => String(window.AIWorld.brainUrl || 'http://localhost:5005/brain').replace(/\/brain$/, '');
-  const TABLE = { x: 2.2, y: 0.425, z: -2.72 }, MAXSIZE = 0.42;
+  const TABLE = { ...RM.sculptTable }, MAXSIZE = 0.42;
   const SC = { items: [], pops: [], geo: {}, now: '' };
   const SH = { on: false, stream: null, video: null, tex: null };
   const gl = () => window.AIWorld.geminiLive;
@@ -4607,8 +4681,8 @@ window.addEventListener('resize', () => {
     return (SC.geo[shape] = g);
   }
   // LIFE_SIZE_V1 (Imran, 29 Nov: "not only on the desk, her actual size too"): "life size ..." prints it as tall as her, on the floor.
-  ROOM_SPOTS.statue = { x: 1.5, z: 0.2, name: 'Life-size 3D print' };
-  const FLOOR = { x: 1.5, y: 0, z: 0.2 }, BIG = /\b(life[- ]?size[d]?|full[- ]?size[d]?|real[- ]?size|actual size|human[- ]?size|your size|her size|my size|big|giant|huge|tall)\b/i;
+  ROOM_SPOTS.statue = { x: RM.statue.x, z: RM.statue.z, name: 'Life-size 3D print' };
+  const FLOOR = { x: RM.statue.x, y: 0, z: RM.statue.z }, BIG = /\b(life[- ]?size[d]?|full[- ]?size[d]?|real[- ]?size|actual size|human[- ]?size|your size|her size|my size|big|giant|huge|tall)\b/i;
   function build(sc, big) {
     const inner = new THREE.Group(), d = Math.PI / 180;
     for (const p of sc.parts || []) {
@@ -4803,6 +4877,233 @@ window.addEventListener('resize', () => {
 })();
 </script>
 <!-- PHONE_UI_V1 on the laptop too (Imran, 29 Nov): the same clean glass dock and "More" sheet as the phone app -->
+<script src="room/room_textures.js"></script>
+<script src="room/girl_materials.js"></script>
+<script src="room/room_light_fx.js"></script>
+<script id="newRoom">
+// ============================================================================
+// NEW_ROOM_V1 + REAL_LIGHT_V1 (Imran, 30 Nov): the real living room + lighting like a real room.
+//   Light presets: Day (sun through the window, soft daylight), Evening (low warm sun, lamp on), Night (dark blue outside,
+//   warm lamp pool, ceiling spots, TV glow). "Auto" follows the laptop's clock. More > Light / Room.
+//   Rules from the lighting research (three.js r147): every light exists from the start and is only dimmed (no shader
+//   rebuilds = no stutter), at most 2 shadow lights (sun + lamp), reflections only on the room (her look is unchanged).
+// ============================================================================
+(function () {
+  if (!NEWROOM) return;
+  const LT = { preset: null, cur: null, goal: null, t0: 0, room: null, mats: [], env: null, discs: [], lampK: 0, tvK: 0 };
+  const C = (h) => new THREE.Color(h);
+  // ---- presets (values are blended over 2.5 s when the time of day changes)
+  const P = {   // REAL_LIGHT_V2 (golden hour like Imran's reference): sunAz < 0 = the sun comes in from the window's left, toward the right wall
+    day:     { exp: 0.95, bg: 0xbfdcff, sky: 0xcfe6ff, sunC: 0xfff1e0, sunI: 2.0, sunEl: 38, sunAz: -28, hemiS: 0xeaf2ff, hemiG: 0xb08a66, hemiI: 0.55,
+               bounce: 0.5, win: 0.85, winC: 0xdcebff, env: 0.32, ceil: 0.0, shaft: 0.0, lamp: false, fairy: 0.28, dust: 0.55, beam: 0.35 },
+    evening: { exp: 0.95, bg: 0xf0a070, sky: 0xffb37a, sunC: 0xff8a3a, sunI: 1.9, sunEl: 4, sunAz: -41, hemiS: 0xb87f9c, hemiG: 0x5a3a30, hemiI: 0.42,
+               bounce: 0.4, win: 0.3, winC: 0xff9f78, env: 0.1, ceil: 0.0, shaft: 0.0, lamp: true, fairy: 1.0, dust: 1.0, beam: 1.0 },
+    night:   { exp: 1.1, bg: 0x0b1530, sky: 0x0d1838, sunC: 0x8aa6ff, sunI: 0.12, sunEl: 32, sunAz: 15, hemiS: 0x22304f, hemiG: 0x0b0907, hemiI: 0.16,
+               bounce: 0.0, win: 0.12, winC: 0x4a66b0, env: 0.07, ceil: 0.55, shaft: 0.0, lamp: true, fairy: 1.0, dust: 0.0, beam: 0.0 },
+  };
+  const WIN = { x: 0, y: 1.22, z: 3.54 };                       // window centre (inside face of the front wall)
+
+  // ---- renderer: filmic like a camera
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+
+  // ---- lights (all made now, then only dimmed)
+  const sun = dirLight;                                         // the old sun: now it shines in through the window
+  sun.castShadow = true; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;   // REAL_LIGHT_V2: frustum fitted to the room every frame (below)
+  sun.shadow.mapSize.set(2048, 2048); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  Object.assign(sun.shadow.camera, { left: -4.9, right: 4.9, top: 2.2, bottom: -2.2, near: 0.5, far: 20 }); sun.shadow.camera.updateProjectionMatrix();
+  scene.add(sun.target);
+  for (const L of [RIG.keyL, RIG.fillL, RIG.edgeL]) { L.distance = 3.4; L.decay = 1.2; }   // PODCAST_3POINT_V1: her 3 lights reach her, not the whole small room
+  const bounce = new THREE.PointLight(0xffe2c0, 0, 4.5, 2); bounce.position.set(0, 0.35, 1.8); scene.add(bounce);           // floor bounce near the sun patch
+  const winL = new THREE.PointLight(0xdcebff, 0, 7, 1.6); winL.position.set(0, 1.3, 2.9); scene.add(winL);                   // daylight from the window
+  const lampSpot = new THREE.SpotLight(0xffd2a0, 0, 6, Math.PI / 3, 0.6, 1.6); lampSpot.position.set(2.75, 1.5, -1.8);       // the lamp's pool of light
+  lampSpot.target.position.set(2.2, 0, -1.2); lampSpot.castShadow = true; lampSpot.shadow.mapSize.set(512, 512); lampSpot.shadow.bias = -0.002; lampSpot.shadow.normalBias = 0.02;
+  Object.assign(lampSpot.shadow.camera, { near: 0.1, far: 5 }); scene.add(lampSpot, lampSpot.target);
+  const ceilL = new THREE.PointLight(0xfff0d8, 0, 5.5, 1.5); ceilL.position.set(0, 2.85, -0.2); scene.add(ceilL);             // ceiling spots (one light, 4 glowing discs)
+  const tvL = new THREE.PointLight(0x7aa8ff, 0, 3.2, 1.8); tvL.position.set(-2.6, 1.5, 0.13); scene.add(tvL);                // TV glow
+  // ROOM_LIGHT_FX_V1: fairy lights, dust in the sunbeam, soft light shaft (room/room_light_fx.js). Made now with the other lights.
+  const FXL = window.RoomLightFX ? window.RoomLightFX.init({ THREE, scene, room, camera, renderer, sun, isPhone: !!window.AIWorld.phone }) : null;
+
+  // ---- the lamp: base, pole, shade (she switches it with {lamp:true/false})
+  const shadeMat = new THREE.MeshStandardMaterial({ color: 0xf6ead8, emissive: 0xffc890, emissiveIntensity: 0, roughness: 0.9, side: THREE.DoubleSide, transparent: true, opacity: 0.96 });
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.25, 0.32, 28, 1, true), shadeMat); shade.position.set(2.75, 1.48, -1.8); shade.castShadow = false; room.add(shade);
+  const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.03, 24), new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.4, metalness: 0.6 }));
+  lampBase.position.set(2.75, 0.015, -1.8); lampBase.castShadow = true; room.add(lampBase);
+  lampPole.material = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.35, metalness: 0.7 }); lampPole.scale.set(0.6, 0.85, 0.6); lampPole.position.y = 0.72;
+  lampBulb.material = new THREE.MeshBasicMaterial({ color: 0xfff2d6 }); lampBulb.position.y = 1.42; lampBulb.scale.setScalar(0.25);
+  if (MOOD.lampShade) MOOD.lampShade.visible = false; if (MOOD.lampHalo) MOOD.lampHalo.visible = false;
+
+  // ---- ceiling spot discs + sky outside the window + a soft light shaft
+  const discMat = new THREE.MeshBasicMaterial({ color: 0x555555, toneMapped: false });
+  for (const [x, z] of [[-1.6, -1.6], [1.4, -1.6], [-1.6, 1.6], [1.4, 1.6]]) {
+    const d = new THREE.Mesh(new THREE.CircleGeometry(0.07, 20), discMat); d.rotation.x = Math.PI / 2; d.position.set(x, 3.0, z); room.add(d); LT.discs.push(d); }
+  const skyMat = new THREE.MeshBasicMaterial({ color: 0xcfe6ff, toneMapped: false, fog: false });
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(16, 9), skyMat); sky.position.set(0, 2.2, 6.5); sky.rotation.y = Math.PI; room.add(sky);
+  const shaftTex = (() => { const cv = document.createElement('canvas'); cv.width = 8; cv.height = 128; const c = cv.getContext('2d');
+    const g = c.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 8, 128); return new THREE.CanvasTexture(cv); })();
+  const shaftMat = new THREE.MeshBasicMaterial({ map: shaftTex, color: 0xfff1d6, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const shaft = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 3.2), shaftMat); room.add(shaft);
+
+  // ---- soft "contact shadows" under the furniture and her (cheap ambient occlusion)
+  const blob = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d');
+    const g = c.createRadialGradient(32, 32, 4, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })();
+  const contact = (x, z, w, d, o) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: blob, transparent: true, opacity: o, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.set(x, 0.03, z); m.renderOrder = 1; room.add(m); return m; };
+  contact(2.05, 0.2, 2.4, 3.6, 0.32); contact(-2.6, 0.13, 1.3, 3.4, 0.3); contact(-0.55, 0.03, 1.3, 1.45, 0.28);
+  const herShadow = contact(0, 0, 0.9, 0.9, 0.35);
+  window.AIWorld.onFrame.push(() => { if (typeof girl !== 'undefined' && girl) herShadow.position.set(girl.position.x, 0.031, girl.position.z); });
+
+  // ---- wood grain (no texture files: drawn on a canvas)
+  function woodTex(hue, light) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 512; const g = cv.getContext('2d');
+    for (let i = 0; i < 8; i++) { const y = i * 64;
+      g.fillStyle = `hsl(${hue},45%,${light + Math.random() * 8}%)`; g.fillRect(0, y, 512, 64);
+      for (let k = 0; k < 40; k++) { g.strokeStyle = `rgba(40,20,8,${0.05 + Math.random() * 0.12})`; g.beginPath(); const yy = y + Math.random() * 64; g.moveTo(0, yy);
+        for (let x = 0; x <= 512; x += 32) g.lineTo(x, yy + Math.sin(x * 0.02 + k) * 2); g.stroke(); }
+      g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, y, 512, 1.5); }
+    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+  }
+  const WOOD_FLOOR = woodTex(24, 34);
+  // ---- room materials by part name (the 3ds Max / V-Ray materials did not survive the export)
+  const STD = (o) => new THREE.MeshStandardMaterial(Object.assign({ metalness: 0 }, o));
+  const MAT = [
+    [/^Wall$/, () => STD({ color: 0xf2ece6, roughness: 0.92 })],
+    [/^Plane00[13]$/, (m) => STD({ color: 0xffffff, roughness: 0.5, map: m.geometry.attributes.uv ? WOOD_FLOOR : null, ...(m.geometry.attributes.uv ? {} : { color: 0xa4532a }) })],
+    [/^tAPETE$/, () => STD({ color: 0xf1ede6, roughness: 1.0 })],
+    [/^sOFA$/, () => STD({ color: 0xeeeae2, roughness: 1.0 })],
+    [/^Box00[46]$/, () => STD({ color: 0x2a2a2a, roughness: 0.9 })],                 // cushions (black-and-white in the render)
+    [/^Box005$/, () => STD({ color: 0x2a1d16, roughness: 0.3 })],                   // coffee table (dark lacquer)
+    [/^Movel2?$/, () => STD({ color: 0x2b211c, roughness: 0.3 })],
+    [/^Vase/, () => STD({ color: 0x3b3434, roughness: 0.15, metalness: 0.3 })],
+    [/^indoor_plant/, () => STD({ color: 0x3f7a2c, roughness: 0.6 })],
+    [/^Box00[123]$/, () => STD({ color: 0x1d1d1d, roughness: 0.5 })],               // wall frames
+    [/^Stair$/, () => STD({ color: 0xc98a5a, roughness: 0.55 })],
+    [/^PivotDoor/, () => STD({ color: 0xc98a5a, roughness: 0.55 })],
+  ];
+  // ---- reflections for the room only (her own materials are not touched)
+  try { const pm = new THREE.PMREMGenerator(renderer); LT.env = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture; pm.dispose(); } catch (e) { console.warn('room reflections off', e); }
+
+  function onRoom(g) {
+    const R = g.scene; R.name = 'NewRoom'; LT.room = R;
+    let tableTop = null, roomTv = null, cabinet = null;
+    // ROOM_TEXTURES_V1 (room/room_textures.js): oak floor, walnut furniture, oak stairs/door, linen sofa, matte plaster walls (no reflection), rug
+    let texOk = false;
+    if (window.RoomTextures) { try { window.RoomTextures.make(renderer); window.RoomTextures.apply(R, { renderer }); texOk = true; } catch (e) { console.warn('room textures failed, plain colours used', e); } }
+    R.traverse(o => { if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      if (!texOk) for (const [re, mk] of MAT) if (re.test(o.name)) { o.material = mk(o); break; }
+      if (texOk && /^indoor_plant/.test(o.name)) o.material = STD({ color: 0x3f7a2c, roughness: 0.6 });   // the texture set has no plant: keep it green
+      if (texOk && /^Box00[123]$/.test(o.name)) o.material = STD({ color: 0x151515, roughness: 0.45 });   // wall frames: black, like the renders
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      ms.forEach(m => { if (m && m.isMeshStandardMaterial && !LT.mats.includes(m)) {
+        if (LT.env && !m.envMap) m.envMap = LT.env;
+        m.userData.envBase = texOk ? m.envMapIntensity : 0.3;          // walls stay 0 = no reflection
+        m.side = THREE.FrontSide; LT.mats.push(m); } });
+      if (o.name === 'Box005') tableTop = o; if (o.name === 'Tv') roomTv = o; if (o.name === 'Movel2') cabinet = o; });
+    if (roomTv) roomTv.visible = false;                         // her own smart TV hangs on the wall here
+    if (cabinet) cabinet.visible = false;                       // her memory shelf stands here now
+    const floorMesh = R.getObjectByName('Plane001'); if (floorMesh && WOOD_FLOOR) WOOD_FLOOR.repeat.set(3, 3);
+    scene.add(R); R.updateMatrixWorld(true);
+    if (tableTop) { table.material.visible = false; table.attach(tableTop); }   // the real coffee table moves with her table (flip still works)
+    renderer.shadowMap.needsUpdate = true;
+    window.AIWorld.room = { model: R, file: g.__file };
+    console.log('new room loaded: ' + g.__file);
+    apply(true);
+  }
+  const ROOM_FILES = ['room/interior_room.glb', 'interior_room.glb'];   // laptop page / phone app
+  (function load(i) {
+    const L = new THREE.GLTFLoader(); if (window.MeshoptDecoder) L.setMeshoptDecoder(window.MeshoptDecoder);
+    L.load(ROOM_FILES[i], (g) => { g.__file = ROOM_FILES[i]; onRoom(g); }, undefined, (e) => { if (i + 1 < ROOM_FILES.length) load(i + 1); else console.warn('new room did not load', e); });
+  })(0);
+
+  // ---- time of day
+  function autoPreset() { const h = new Date().getHours() + new Date().getMinutes() / 60; return h >= 7 && h < 17 ? 'day' : h >= 17 && h < 19.5 ? 'evening' : 'night'; }
+  function snapshot(p) { return { exp: p.exp, bg: C(p.bg), sky: C(p.sky), sunC: C(p.sunC), sunI: p.sunI, sunEl: p.sunEl, sunAz: p.sunAz, hemiS: C(p.hemiS), hemiG: C(p.hemiG), hemiI: p.hemiI,
+    bounce: p.bounce, win: p.win, winC: C(p.winC), env: p.env, ceil: p.ceil, shaft: p.shaft, fairy: p.fairy, dust: p.dust, beam: p.beam }; }
+  let mode = 'auto'; try { mode = localStorage.getItem('aiworld_light') || 'auto'; } catch (e) {}
+  function setPreset(name, instant) {
+    const target = name === 'auto' ? autoPreset() : name; if (!P[target]) return;
+    const changed = LT.preset !== target; LT.preset = target;
+    LT.from = LT.cur ? { ...LT.cur } : snapshot(P[target]); LT.goal = snapshot(P[target]); LT.t0 = performance.now(); LT.dur = instant ? 1 : 2500;
+    if (changed && !instant) setLamp(P[target].lamp);           // evening and night: the lamp comes on; day: off (she can still switch it)
+    if (changed && instant) setLamp(P[target].lamp);
+  }
+  function apply(instant) { setPreset(mode, instant); }
+  const lerpC = (a, b, k) => a.clone().lerp(b, k);
+  window.AIWorld.onFrame.push((t, dt) => {
+    if (!LT.goal) return;
+    const k = Math.min(1, (performance.now() - LT.t0) / LT.dur), e = k * k * (3 - 2 * k), A = LT.from, B = LT.goal, m = (x, y) => x + (y - x) * e;
+    const S = LT.cur = { exp: m(A.exp, B.exp), bg: lerpC(A.bg, B.bg, e), sky: lerpC(A.sky, B.sky, e), sunC: lerpC(A.sunC, B.sunC, e), sunI: m(A.sunI, B.sunI),
+      sunEl: m(A.sunEl, B.sunEl), sunAz: m(A.sunAz, B.sunAz), hemiS: lerpC(A.hemiS, B.hemiS, e), hemiG: lerpC(A.hemiG, B.hemiG, e), hemiI: m(A.hemiI, B.hemiI),
+      bounce: m(A.bounce, B.bounce), win: m(A.win, B.win), winC: lerpC(A.winC, B.winC, e), env: m(A.env, B.env), ceil: m(A.ceil, B.ceil), shaft: m(A.shaft, B.shaft),
+      fairy: m(A.fairy, B.fairy), dust: m(A.dust, B.dust), beam: m(A.beam, B.beam) };
+    renderer.toneMappingExposure = S.exp; scene.background = S.bg; skyMat.color.copy(S.sky);
+    // sun: outside the window. Evening: very low (4 deg) from the window's left, so the window and its bars are thrown
+    // diagonally across the right wall and its frames. Day: higher, the window patch lands on the floor.
+    const el = S.sunEl * Math.PI / 180, az = S.sunAz * Math.PI / 180, dist = 12;
+    const aim = V3(0, 1.4, 0);                                    // middle of the room: the shadow box is centred on it
+    sun.position.set(aim.x + Math.sin(az) * Math.cos(el) * dist, aim.y + Math.sin(el) * dist, aim.z + Math.cos(az) * Math.cos(el) * dist);
+    sun.target.position.copy(aim); sun.color.copy(S.sunC); sun.intensity = S.sunI;
+    // shadow box = the room seen from the sun (nothing outside it gets sun by mistake), as small as possible = sharp bars
+    { const sx = Math.abs(Math.sin(az)), cz = Math.abs(Math.cos(az)), deep = 6.3 * sx + 7.4 * cz, sc = sun.shadow.camera;
+      const hw = 0.5 * (6.3 * cz + 7.4 * sx) + 0.25, hh = 0.5 * (3.05 * Math.cos(el) + deep * Math.sin(el)) + 0.25;
+      if (Math.abs(sc.right - hw) > 0.01 || Math.abs(sc.top - hh) > 0.01) { sc.left = -hw; sc.right = hw; sc.top = hh; sc.bottom = -hh; sc.updateProjectionMatrix(); } }
+    hemi.color.copy(S.hemiS); hemi.groundColor.copy(S.hemiG); hemi.intensity = S.hemiI;
+    // where the sun from the window centre lands (wall or floor): the bounce light and the old shaft follow it
+    const dir = V3().subVectors(sun.target.position, sun.position).normalize();
+    let tHit = 1e9; for (const [k, lo, hi] of [['x', -3.13, 3.09], ['y', 0, 3.01], ['z', -3.82, 3.54]])
+      if (Math.abs(dir[k]) > 1e-5) { const tt = ((dir[k] > 0 ? hi : lo) - (k === 'x' ? WIN.x : k === 'y' ? WIN.y : WIN.z)) / dir[k]; if (tt > 0 && tt < tHit) tHit = tt; }
+    if (!isFinite(tHit) || tHit > 50) tHit = 2;
+    const land = V3(WIN.x + dir.x * tHit, WIN.y + dir.y * tHit, WIN.z + dir.z * tHit);
+    bounce.position.copy(land).addScaledVector(dir, -0.45); bounce.position.y = Math.max(0.3, bounce.position.y); bounce.intensity = S.bounce;
+    winL.color.copy(S.winC); winL.intensity = S.win;
+    const mid = V3((WIN.x + land.x) / 2, WIN.y / 2 + 0.2, (WIN.z + land.z) / 2);
+    shaft.position.copy(mid); shaft.lookAt(V3(WIN.x, WIN.y, WIN.z)); shaft.rotateX(Math.PI / 2); shaft.scale.set(1, Math.max(0.3, V3(WIN.x, WIN.y, WIN.z).distanceTo(land) / 3.2), 1);
+    if (FXL) FXL.update(t, dt, { preset: LT.preset, sunI: S.sunI, sunC: S.sunC, sunDir: dir, fairy: S.fairy, dust: S.dust, beam: S.beam });
+    shaftMat.opacity = S.shaft * (0.85 + 0.15 * Math.sin(t * 0.7)); shaftMat.color.copy(S.sunC);
+    for (const mt of LT.mats) mt.envMapIntensity = (mt.userData.envBase === undefined ? 0.3 : mt.userData.envBase) * Math.min(1.2, S.env / 0.32);   // walls (base 0) never reflect
+    ceilL.intensity = S.ceil; discMat.color.setScalar(0.33 + 0.67 * Math.min(1, S.ceil / 0.55));
+    // the lamp fades in and out (her switch sets ROOMSTATE.lamp)
+    LT.lampK += ((ROOMSTATE.lamp ? 1 : 0) - LT.lampK) * Math.min(1, dt * 6);
+    lampSpot.intensity = 1.6 * LT.lampK; lampLight.intensity = 0.55 * LT.lampK; lampLight.distance = 4.5; lampLight.decay = 1.5;
+    shadeMat.emissiveIntensity = 1.1 * LT.lampK; lampBulb.material.color.setScalar(0.55 + 0.45 * LT.lampK);
+    // TV glow flickers while the TV is on
+    LT.tvK += ((ROOMSTATE.tv ? 1 : 0) - LT.tvK) * Math.min(1, dt * 4);
+    if (!LT.tvNext || t > LT.tvNext) { LT.tvGoal = 0.5 + Math.random() * 0.5; LT.tvNext = t + 0.15 + Math.random() * 0.25; }
+    LT.tvF = (LT.tvF || 0.75) + ((LT.tvGoal || 0.75) - (LT.tvF || 0.75)) * Math.min(1, dt * 8);
+    tvL.intensity = 0.7 * LT.tvK * LT.tvF;
+  });
+  setInterval(() => { if (mode === 'auto') setPreset('auto'); }, 60000);   // Auto: follows the clock
+
+  // ---- menu: More > Light (Auto / Day / Evening / Night) and Room (New / Old)
+  const bar = document.getElementById('bar');
+  if (bar) {
+    const ls = document.createElement('select'); ls.id = 'lightsel'; ls.title = 'time of day';
+    ls.innerHTML = '<option value="auto">Light: Auto (clock)</option><option value="day">Light: Day</option><option value="evening">Light: Evening</option><option value="night">Light: Night</option>';
+    ls.value = mode; ls.addEventListener('change', () => { mode = ls.value; try { localStorage.setItem('aiworld_light', mode); } catch (e) {} setPreset(mode); });
+    const lb = document.createElement('button'); lb.id = 'lampbtn'; lb.textContent = 'Lamp on/off'; lb.title = 'switch the floor lamp yourself';
+    lb.addEventListener('click', () => setLamp(!ROOMSTATE.lamp));
+    bar.appendChild(ls); bar.appendChild(lb);
+  }
+  window.AIWorld.light = { set: (name) => { mode = name; setPreset(name); }, get: () => ({ mode, preset: LT.preset }), presets: P };
+  apply(true);
+})();
+(function () {                                                  // GIRL_MATERIALS_V1: leather a touch less shiny + grain, cotton tee, denim (room/girl_materials.js)
+  if (!window.tuneGirlMaterials) return;
+  let done = false;
+  window.AIWorld.onFrame.push(() => {
+    if (done || typeof loaded === 'undefined' || !loaded) return; done = true;
+    try { window.AIWorld.clothes = window.tuneGirlMaterials(girl, renderer); console.log('clothes tuned', window.AIWorld.clothes); } catch (e) { console.warn('clothes tuning failed', e); }
+  });
+})();
+(function () {                                                  // More > Room: New / Old (reloads the page)
+  const bar = document.getElementById('bar'); if (!bar) return;
+  const rs = document.createElement('select'); rs.id = 'roomsel'; rs.title = 'which room';
+  rs.innerHTML = '<option value="new">Room: New living room</option><option value="old">Room: Old room</option>';
+  rs.value = NEWROOM ? 'new' : 'old';
+  rs.addEventListener('change', () => { try { localStorage.setItem('aiworld_room', rs.value); } catch (e) {} location.href = location.pathname; });
+  bar.appendChild(rs);
+})();
+</script>
 <script src="phone/phone_ui.js"></script>
 <script>setTimeout(() => document.body.classList.add('ui-ready'), 3000);   // NO_FLASH_V1: if the new look did not load, show the old bar after 3 s</script>
 </body>
