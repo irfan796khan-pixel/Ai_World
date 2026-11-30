@@ -30,6 +30,24 @@
   body.pui #bar #live { background: rgba(118,118,128,.3) !important; }
   body.pui #bar #live.rec, body.pui #bar #live.on { background: var(--red) !important; }
   body.pui #bar .pui-round svg { width: 22px; height: 22px; fill: #fff; }
+
+  /* MIC_GLOW_V1 (Imran: "a live motion like Gemini so it is easier to see that it's listening"):
+     a spinning Gemini-color glow around the mic. Listening: it grows with your voice and a soft ring keeps breathing out.
+     Thinking: spins fast and small. She talks: slow and soft. Lives in ::before/::after, so it survives the button's text changes. */
+  @property --puiSpin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+  body.pui #bar #live { position: relative; overflow: visible; }
+  body.pui #bar #live.pui-live { background: #111 !important; }
+  body.pui #bar #live.pui-live::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; z-index: -1; pointer-events: none;
+    background: conic-gradient(from var(--puiSpin), #4285f4, #9b72cb, #d96570, #f9ab00, #34a853, #4285f4);
+    filter: blur(5px); opacity: .95; scale: calc(1 + var(--puiLvl, 0) * .7); transition: scale .09s linear, opacity .3s;
+    animation: puiSpin 2.6s linear infinite; }
+  body.pui #bar #live.pui-live.pui-think::before { animation-duration: .9s; scale: .95; }
+  body.pui #bar #live.pui-live.pui-talk::before { animation-duration: 5s; opacity: .55; scale: calc(1 + var(--puiLvl, 0) * .25); }
+  body.pui #bar #live.pui-live.pui-listen::after { content: ''; position: absolute; inset: 0; border-radius: 50%; z-index: -2; pointer-events: none;
+    border: 2px solid rgba(138,180,248,.8); animation: puiBreath 1.8s ease-out infinite; }
+  @keyframes puiSpin { to { --puiSpin: 360deg; } }
+  @keyframes puiBreath { from { scale: 1; opacity: .8; } to { scale: 1.9; opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { body.pui #bar #live.pui-live::before, body.pui #bar #live.pui-live::after { animation: none; } }
   body.pui .pui-row { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1.25fr auto; gap: 8px; }
   body.pui .pui-row > * { height: 44px; border-radius: 14px !important; font-size: 15px !important; font-weight: 600; padding: 0 12px !important; }
   body.pui #presentbtn { background: #fff !important; color: #000 !important; }
@@ -119,6 +137,48 @@
     const toast = document.createElement('div'); toast.className = 'pui-toast pui-glass'; document.body.appendChild(toast);
     let tt; window.addEventListener('aiworld-note', (e) => { toast.textContent = String(e.detail || '').replace(/failed:/, 'failed, switching:'); toast.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove('show'), /403|401|402/.test(toast.textContent) ? 9000 : 3500); });
   }
+  // MIC_GLOW_V1: listen to the SAME mic the live chat opens (no second mic) and feed its loudness to the glow.
+  const MIC = { an: null, buf: null, ctx: null, track: null, lvl: 0 };
+  const md = navigator.mediaDevices;
+  if (md && md.getUserMedia && !md.__puiMic) {
+    const real = md.getUserMedia.bind(md); md.__puiMic = true;
+    md.getUserMedia = async (c) => {
+      const st = await real(c);
+      try {
+        const tr = st.getAudioTracks()[0];
+        if (tr) {
+          MIC.ctx = MIC.ctx || new (window.AudioContext || window.webkitAudioContext)();
+          if (MIC.ctx.state === 'suspended') MIC.ctx.resume().catch(() => {});
+          const an = MIC.ctx.createAnalyser(); an.fftSize = 512; an.smoothingTimeConstant = .4;
+          MIC.ctx.createMediaStreamSource(st).connect(an);
+          Object.assign(MIC, { an, track: tr, buf: new Float32Array(an.fftSize) });
+        }
+      } catch (e) {}
+      return st;
+    };
+  }
+  let glowT = 0;
+  function glow(now) {
+    requestAnimationFrame(glow);
+    const dt = Math.min(.25, Math.max(0, ((now || 0) - glowT) / 1000)); glowT = now || 0;
+    const b = document.getElementById('live'); if (!b || !document.body.classList.contains('pui')) return;
+    const on = b.classList.contains('rec') || b.classList.contains('on');
+    const label = String(b.dataset.label || b.getAttribute('aria-label') || '').toLowerCase();
+    const state = !on ? '' : /talking/.test(label) ? 'talk' : /thinking|connecting/.test(label) ? 'think' : 'listen';
+    b.classList.toggle('pui-live', on);
+    ['listen', 'think', 'talk'].forEach(k => b.classList.toggle('pui-' + k, state === k));
+    let v = 0;
+    if (on && MIC.an && MIC.track && MIC.track.readyState === 'live') {
+      MIC.an.getFloatTimeDomainData(MIC.buf); let sum = 0;
+      for (let i = 0; i < MIC.buf.length; i++) sum += MIC.buf[i] * MIC.buf[i];
+      v = Math.min(1, Math.max(0, (Math.sqrt(sum / MIC.buf.length) - .01) * 9));
+    }
+    MIC.lvl += (v - MIC.lvl) * (1 - Math.exp(-dt * (v > MIC.lvl ? 30 : 7)));   // jumps up fast, falls back in about half a second (same on slow and fast screens)
+    b.style.setProperty('--puiLvl', MIC.lvl.toFixed(3));
+  }
+  requestAnimationFrame(glow);
+  window.AIWorld = window.AIWorld || {}; window.AIWorld.micLevel = () => MIC.lvl;
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(build, 0)); else build();
   window.addEventListener('load', build);
 })();
