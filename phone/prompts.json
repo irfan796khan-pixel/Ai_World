@@ -163,18 +163,7 @@
   "gemini-2.5-flash-native-audio-preview-12-2025"
  ],
  "live_voices": [
-  "Leda",
-  "Laomedeia",
-  "Sadachbia",
-  "Zephyr",
-  "Autonoe",
-  "Aoede",
-  "Kore",
-  "Despina",
-  "Callirrhoe",
-  "Achird",
-  "Puck",
-  "Fenrir"
+  "Laomedeia"
  ],
  "groq_models": [
   "openai/gpt-oss-120b",

@@ -16,7 +16,8 @@
   const S = () => { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch (e) { return Object.assign({}, DEF); } };
   const save = (o) => { try { localStorage.setItem(STORE, JSON.stringify(o)); } catch (e) {} };
   try { if (!localStorage.getItem('aiworld_voice_laomedeia')) {     // NATIVE_ACCENT_V1: once, the old saved Leda becomes Laomedeia (Imran's pick)
-    localStorage.setItem('aiworld_voice_laomedeia', '1'); const o = S(); if (!o.live_voice || o.live_voice === 'Leda') { o.live_voice = 'Laomedeia'; save(o); } } } catch (e) {}
+    localStorage.setItem('aiworld_voice_laomedeia', '1'); const o = S(); if (!o.live_voice || o.live_voice === 'Leda') { o.live_voice = 'Laomedeia'; save(o); } }
+    const o2 = S(); if (o2.live_voice !== 'Laomedeia' || o2.phone_voice === 'android') { o2.live_voice = 'Laomedeia'; o2.phone_voice = 'gemini'; save(o2); } } catch (e) {}   // TWO_VOICES_V1: Laomedeia only, no phone voice
   const mem = () => { try { return JSON.parse(localStorage.getItem(MEM) || '[]'); } catch (e) { return []; } };
   const remember = (role, content) => { const m = mem(); m.push({ role, content: String(content).slice(0, 1500) }); try { localStorage.setItem(MEM, JSON.stringify(m.slice(-24))); } catch (e) {} };
   const G = 'https://generativelanguage.googleapis.com/v1beta/models/';
@@ -488,8 +489,7 @@
   Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: function (text) { this.text = text; this.rate = 1; this.pitch = 1; }, configurable: true, writable: true });
   // VOICE_MENU_V1 (29 Nov): the Voice button is a real menu: pick her Gemini voice, her speed, the phone's own voice, or off.
   // Voice names and descriptions are Google's own list for the Live API (Leda = Youthful, Laomedeia = Upbeat ...).
-  const VOICE_INFO = { Leda: 'youthful', Laomedeia: 'upbeat', Sadachbia: 'lively', Zephyr: 'bright', Autonoe: 'bright', Aoede: 'breezy',
-    Kore: 'firm', Despina: 'smooth', Callirrhoe: 'easy-going', Achird: 'friendly', Puck: 'upbeat, male', Fenrir: 'excitable, male' };
+  const VOICE_INFO = { Laomedeia: 'upbeat' };   // TWO_VOICES_V1 (Imran, 30 Nov): Laomedeia is her only Gemini voice
   const SPEEDS = [[1, 'normal'], [1.15, 'fast'], [1.3, 'faster']];
   function voiceMenu(v) {
     const s = S(), cur = s.live_voice || 'Laomedeia', sp = (window.AIWorld && window.AIWorld.voiceSpeed) || 1;
@@ -503,7 +503,6 @@
     const g2 = document.createElement('optgroup'); g2.label = 'Speed'; v.appendChild(g2);
     for (const [x, name] of SPEEDS) add(g2, 'sp:' + x, (Math.abs(x - sp) < 0.01 ? '✓ ' : '') + name[0].toUpperCase() + name.slice(1) + ' (' + x + 'x)');
     const g3 = document.createElement('optgroup'); g3.label = 'Other'; v.appendChild(g3);
-    add(g3, 'pv:android', (android ? '✓ ' : '') + 'Phone voice (Android)');
     add(g3, 'off', (off ? '✓ ' : '') + 'Voice off');
     v.value = off ? 'off' : 'browser';
   }
@@ -528,7 +527,7 @@
     const st = document.createElement('style'); st.textContent = '#ak_cchip{display:none!important}'; document.head.appendChild(st);   // no AI Council on the phone
     setTimeout(() => {                                       // phone: her voice = Gemini Live (Live chat) + phone voice for everything else
       const v = document.getElementById('voicesel');
-      if (v) { [...v.options].forEach(o => { if (!['browser', 'off'].includes(o.value)) o.remove(); }); v.value = 'browser'; v.dispatchEvent(new Event('change')); voiceMenu(v); }
+      if (v) { voiceMenu(v); v.value = 'browser'; v.dispatchEvent(new Event('change')); voiceMenu(v); }   // TWO_VOICES_V1: voiceMenu adds the 'browser' (Laomedeia) choice
       const s = S(); if (!s.gemini_api_key && !s.groq_api_key) { const b = document.getElementById('apikeybtn'); if (b) b.click(); }   // first start: open the key box
     }, 1500);
   });
