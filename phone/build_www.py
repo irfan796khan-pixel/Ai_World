@@ -23,11 +23,13 @@ SPEED = [
 ]
 assert '<script src="phone/phone_ui.js"></script>' in html
 html = html.replace('<script src="phone/phone_ui.js"></script>', '<script src="phone_ui.js"></script>', 1)   # PHONE_UI_V1: the page loads it; in the app it sits next to index.html
+html = html.replace('<script src="room/', '<script src="')   # NEW_ROOM_V1: the room scripts sit next to index.html in the app
 for a, b in SPEED:
     assert a in html, a
     html = html.replace(a, b, 1)
 open(os.path.join(WWW, "index.html"), "w", encoding="utf-8").write(html)
-for f in ["phone/phone_brain.js", "phone/phone_ui.js", "phone/prompts.json", "Girl_character_mixamo_packed.glb", "moves.json", "quick_replies.json", "roast_script.json"]:
+for f in ["phone/phone_brain.js", "phone/phone_ui.js", "phone/prompts.json", "Girl_character_mixamo_packed.glb", "moves.json", "quick_replies.json", "roast_script.json",
+          "room/interior_room.glb", "room/room_textures.js", "room/girl_materials.js", "room/room_light_fx.js"]:   # NEW_ROOM_V1
     src = os.path.join(ROOT, f)
     if os.path.exists(src):
         shutil.copy(src, os.path.join(WWW, os.path.basename(f)))
