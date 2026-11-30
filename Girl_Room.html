@@ -34,7 +34,7 @@
 <body>
 <div id="status">loading the girl…</div>
 <div id="bubble"></div>
-<div id="bar"><input id="say" placeholder="say something: sit, wave, trip, go to the window, tell me a joke…" autocomplete="off"><button id="send">Send</button><button id="live" title="hands-free live chat: just speak (click again to stop)">Live chat</button><select id="voicesel" title="her voice"><option value="studio">Voice: Her voice</option><option value="off">Voice: Off</option></select><button id="presentbtn" title="start her presentation (click again to stop)">Present</button><button id="clip" class="rec" title="record a 15 s vertical clip (9:16) for TikTok">Clip 15s</button></div>
+<div id="bar"><input id="say" placeholder="say something: sit, wave, trip, go to the window, tell me a joke…" autocomplete="off"><button id="send">Send</button><button id="live" title="hands-free live chat: just speak (click again to stop)">Live chat</button><select id="voicesel" title="her voice"><option value="gemini">Voice: Laomedeia (Gemini)</option><option value="studio">Voice: Her voice</option><option value="off">Voice: Off</option></select><button id="presentbtn" title="start her presentation (click again to stop)">Present</button><button id="clip" class="rec" title="record a 15 s vertical clip (9:16) for TikTok">Clip 15s</button></div>
 <script>
 // ============================================================================
 // AI World — ONLY the girl and the room.
@@ -1460,14 +1460,14 @@ function showBubble(text, seconds) {
 //   2. Her voice (Piper) on this page's own server: v1/audio/speech
 //   3. Piper not running -> the browser's built-in voice, so she is never silent (automatic, not in the menu).
 //      In the phone app, 'browser' mode IS her Laomedeia voice (phone_brain.js puts Gemini in place of the browser voice).
-//   Change live: AIWorld.voice.mode = 'studio' | 'browser' | 'off'
+//   Change live: AIWorld.voice.mode = 'gemini' (Laomedeia) | 'studio' (Piper) | 'off'
 const VS = { mode: 'studio', engine: 'piper', url: 'v1/audio/speech', name: 'AI World Girl', ok: null, seq: 0 };
 if (location.protocol.startsWith('http')) fetch('v1/audio/voices').then(r => {
   if (r.ok && /json/.test(r.headers.get('content-type') || '')) { if (VS.ok === false) VS.ok = null; voiceBtnText(); console.log('voice: her voice (Piper) is ready'); warmShow(); }
   else console.warn('voice: her voice (Piper) is not ready - the browser voice is used meanwhile.');
 }).catch(() => {});
 try { const m = localStorage.getItem('aiworld_voice_mode');
-  if (m === 'off') VS.mode = 'off';
+  if (m === 'off' || m === 'gemini') VS.mode = m;
   else if (m === 'browser' && window.AIWorld.phone) VS.mode = 'browser';      // phone app: browser = her Laomedeia voice
   else if (m && m !== 'studio') localStorage.setItem('aiworld_voice_mode', 'studio');   // old HD / VoiceStudio / Browser choice -> her voice
 } catch (e) {}
@@ -1484,6 +1484,83 @@ function studioVoice(text) {
   p.catch(() => VCACHE.delete(text));        // failed: ask again next time
   return p;
 }
+// GEMINI_TTS_V1 (Imran, 30 Nov: "gemini voice, I don't see the option"): menu "Voice: Laomedeia (Gemini)".
+// Typed chat and the presentation are read out loud by Gemini Live in her Laomedeia voice, like the phone app.
+// The brain gives a short-lived token (/live_token), so the Gemini key never comes to this page.
+// If Gemini fails before a line starts, her Piper voice says that line (see sayLine).
+const GTTS = (function () {
+  const G = { ws: null, ready: null, queue: [], cur: null, srcs: [], playAt: 0, gen: 0 };
+  const unb64 = (str) => { const b = atob(str), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
+  const ACTOR = 'You are only a voice actor. Every message is a line from a script. Say it out loud EXACTLY as written, '
+    + 'word for word, with natural feeling (sassy, funny, warm). Never add words, never answer it, never comment, never skip anything. '
+    + 'Never translate a line: read it in the language it is written in. NATIVE_ACCENT_V1: speak every language like a born native speaker of it, never with an English accent: '
+    + 'Hindi like a young woman from Delhi (natural Hindustani, everyday words, not textbook Sanskrit words), Pashto like a native Pashtun from Peshawar '
+    + '(Peshawar Pashto only, not Kabul or Kandahar Pashto, not Urdu or Persian), Urdu like someone from Lahore or Karachi, Spanish like a native Latin American '
+    + 'speaker (Mexican style), English in your normal American voice. Hinglish (Hindi and English mixed) sounds like a Delhi girl talking to friends.';
+  function connect() {
+    if (G.ready) return G.ready;
+    G.ready = (async () => {
+      const r = await fetch('http://localhost:5005/live_token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.token) throw new Error(j.error || 'no Gemini token from the brain');
+      const url = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.' + (j.api_version || 'v1beta')
+        + '.GenerativeService.BidiGenerateContentConstrained?access_token=' + encodeURIComponent(j.token);
+      return await new Promise((ok, bad) => {
+        const ws = new WebSocket(url); G.ws = ws;
+        const t = setTimeout(() => { bad(new Error('Gemini voice timeout')); try { ws.close(); } catch (e) {} }, 12000);
+        ws.onopen = () => ws.send(JSON.stringify({ setup: { model: 'models/' + j.model,
+          generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: j.voice || 'Laomedeia' } } } },
+          systemInstruction: { parts: [{ text: ACTOR + ((window.AIWorld && window.AIWorld.voicePace) === 'normal' ? '' : ' Read at a brisk, fast pace, like an excited host, with only short pauses.') }] } } }));
+        ws.onmessage = async (ev) => {
+          let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch (e) { return; }
+          if (m.setupComplete) { clearTimeout(t); ok(ws); return; }
+          const sc = m.serverContent; if (!sc || !G.cur) return;
+          for (const p of (sc.modelTurn && sc.modelTurn.parts) || []) if (p.inlineData && /audio\/pcm/.test(p.inlineData.mimeType)) play(p.inlineData.data, G.cur);
+          if (sc.turnComplete) finish(G.cur);
+        };
+        const down = () => { clearTimeout(t); if (G.ws === ws) { G.ws = null; G.ready = null; } if (G.cur) { const c = G.cur; G.cur = null; fail(c, new Error('Gemini voice closed')); } };
+        ws.onerror = () => { down(); bad(new Error('Gemini voice error')); };
+        ws.onclose = down;
+      });
+    })();
+    G.ready.catch(() => { G.ready = null; });
+    return G.ready;
+  }
+  function play(b64, job) {
+    if (job.gen !== G.gen) return;
+    const ctx = voiceCtx(), pcm = new Int16Array(unb64(b64)), f = new Float32Array(pcm.length);
+    for (let i = 0; i < pcm.length; i++) f[i] = pcm[i] / 32768;
+    const buf = ctx.createBuffer(1, f.length, 24000); buf.copyToChannel(f, 0);
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(VOICE.analyser);   // same path as her Piper voice: mouth + echo loop follow it
+    const sp = (window.AIWorld && window.AIWorld.voiceSpeed) || 1; src.playbackRate.value = sp;
+    G.playAt = Math.max(ctx.currentTime + 0.03, G.playAt); src.start(G.playAt); G.playAt += buf.duration / sp;
+    G.srcs.push(src); VOICE.src = src; FX.talking = true;
+    src.onended = () => { G.srcs = G.srcs.filter(x => x !== src); if (VOICE.src === src) VOICE.src = G.srcs[G.srcs.length - 1] || null; };
+    job.started = true;
+  }
+  function finish(job) {
+    const left = Math.max(0, G.playAt - voiceCtx().currentTime); G.cur = null; clearTimeout(job.timer);
+    setTimeout(() => { if (!G.srcs.length) FX.talking = false; job.ok(); next(); }, left * 1000 + 60);
+  }
+  function fail(job, e) { clearTimeout(job.timer); if (job.started) job.ok(); else job.bad(e); next(); }
+  async function next() {
+    if (G.cur || !G.queue.length) return;
+    const job = G.queue.shift(); if (job.gen !== G.gen) { job.ok(); return next(); }
+    G.cur = job;
+    try {
+      const ws = await connect();
+      job.timer = setTimeout(() => { if (G.cur === job && !job.started) { G.cur = null; fail(job, new Error('Gemini voice did not start in 9 s')); } }, 9000);
+      ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: job.text }] }], turnComplete: true } }));
+    } catch (e) { if (G.cur === job) G.cur = null; fail(job, e); }
+  }
+  return {
+    say(text) { return new Promise((ok, bad) => { G.queue.push({ text: String(text), gen: G.gen, started: false, ok, bad }); next(); }); },
+    stop() { G.gen++; const q = G.queue; G.queue = []; q.forEach(j => j.ok());
+      if (G.cur) { const c = G.cur; G.cur = null; clearTimeout(c.timer); c.ok(); try { G.ws && G.ws.close(); } catch (e) {} }   // a half-read line must not leak into the next one
+      G.srcs.forEach(x => { try { x.stop(); } catch (e) {} }); G.srcs = []; G.playAt = 0; },
+  };
+})();
+window.AIWorld.geminiVoice = GTTS;
 // Her voice in pieces: the FIRST sentence goes alone (so she starts talking fast), the rest in pieces of
 // up to about 150 letters. While she says one piece, the next pieces are already being made.
 function fastChunks(text) {
@@ -1570,7 +1647,7 @@ async function browserVoice(text) {           // returns a promise: done when sh
   }
   if (my === VS.seq) { FX.talking = false; window.AIWorld.speakLevel(null); }
 }
-function stopVoices() { VQ.gen++; VS.seq++; stopSpeaking(); if (window.speechSynthesis) speechSynthesis.cancel(); if (TTS.utter) { TTS.utter = null; TTS.plan = null; } FX.talking = false; window.AIWorld.speakLevel(null); }
+function stopVoices() { VQ.gen++; VS.seq++; GTTS.stop(); stopSpeaking(); if (window.speechSynthesis) speechSynthesis.cancel(); if (TTS.utter) { TTS.utter = null; TTS.plan = null; } FX.talking = false; window.AIWorld.speakLevel(null); }
 const readTime = (t) => new Promise(r => setTimeout(r, Math.max(1500, String(t).split(/\s+/).length / 2.6 * 1000)));
 // MAIN lines (your quick replies, brain answers, the Roast script) cannot be cut by her own side lines
 // (bored, yawn, ouch, tantrum ...). While a main line plays, side lines are skipped and she does not wander.
@@ -1595,8 +1672,12 @@ async function sayLine(text, spoken) {          // bubble shows text, the voice 
   if (typeof window.AIWorld.onSay === 'function') { try { window.AIWorld.onSay(spoken); } catch (e) { console.warn('onSay failed', e); } return readTime(spoken); }
   if (VS.mode === 'off') return readTime(spoken);
   VS.seq++; const my = VS.seq;                   // the line before is already finished: nothing to cut
-  if (VS.mode === 'studio' && VS.ok === false && Date.now() > (VS.retryAt || 0)) VS.ok = null;   // her voice may be ready now: try again
-  if (VS.mode === 'studio' && VS.ok !== false) {
+  if (VS.mode === 'gemini') {                    // GEMINI_TTS_V1
+    try { await GTTS.say(spoken); return; }
+    catch (e) { if (my !== VS.seq) return; console.warn('Gemini voice failed, her Piper voice says this line:', e.message); }
+  }
+  if (VS.mode !== 'off' && VS.ok === false && Date.now() > (VS.retryAt || 0)) VS.ok = null;   // her voice may be ready now: try again
+  if ((VS.mode === 'studio' || VS.mode === 'gemini') && VS.ok !== false) {
     const pv = voicePieces(spoken); let i = 0;
     try {
       for (; i < pv.parts.length; i++) {
@@ -1628,16 +1709,17 @@ window.AIWorld.onFrame.push((t, dt) => {   // browser voice: no sound data, so t
 const voiceSel = document.getElementById('voicesel');
 function voiceBtnText() {
   if (!voiceSel || window.AIWorld.phone) return;          // the phone app builds its own Laomedeia menu (phone_brain.js)
-  voiceSel.value = VS.mode === 'off' ? 'off' : 'studio';
-  voiceSel.options[0].textContent = 'Voice: Her voice' + (VS.ok === false ? ' (not running)' : '');
+  voiceSel.value = VS.mode === 'off' || VS.mode === 'gemini' ? VS.mode : 'studio';
+  const her = [...voiceSel.options].find(o => o.value === 'studio');
+  if (her) her.textContent = 'Voice: Her voice' + (VS.ok === false ? ' (not running)' : '');
 }
 if (voiceSel) voiceSel.addEventListener('change', () => {
   const v = voiceSel.value;
-  VS.mode = v === 'off' ? 'off' : v === 'browser' ? 'browser' : 'studio';   // 'browser' only comes from the phone app menu
+  VS.mode = ['off', 'browser', 'gemini'].includes(v) ? v : 'studio';   // 'browser' only comes from the phone app menu
   if (VS.mode === 'studio') VS.ok = null;                 // try her voice again
   stopVoices(); voiceBtnText();
   try { localStorage.setItem('aiworld_voice_mode', VS.mode); } catch (e) {}
-  if (VS.mode === 'studio' && !window.AIWorld.phone) sayMain('My own voice is on.');
+  if (!window.AIWorld.phone && VS.mode !== 'off') sayMain(VS.mode === 'gemini' ? 'This is my Gemini voice.' : 'My own voice is on.');
 });
 voiceBtnText();
 window.AIWorld.voice = VS;
