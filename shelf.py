@@ -5,7 +5,7 @@ next to Girl_Room.html (from your computer, or with the "Add to shelf" button on
 which also works from a phone browser). Each file becomes one book on her shelf.
 Say "open the picture of the beach" and she pulls that book and shows it on the TV.
 
-Used by page_server.py and brain_server.py:
+Used by page_server.py:
   GET  /api/books              -> {"books": [{"name", "title", "kind", "url", "size", "time"}]}
   POST /api/books?name=a.jpg   -> body = the file bytes, saved into memory_books/  -> {"ok": true, "book": {...}}
 memory_books/ is in .gitignore: your files never go to GitHub.

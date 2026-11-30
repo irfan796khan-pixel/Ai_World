@@ -3,23 +3,12 @@ import argparse
 import json
 import os
 import re
-import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-
-# Ollama is our default while we're building the project.
-# It runs on the computer, so testing doesn't use API credits.
-OLLAMA_URL = "http://localhost:11434/api/chat"
-OLLAMA_MODEL = os.getenv("AIWORLD_MODEL", "").strip() or "qwen3:4b"   # old big brain (Imran, 11 Nov)
-
-# Claude is ready to use later. We'll just need an API key.
-# Keeping it separate also lets us compare models.
-CLAUDE_URL = "https://api.anthropic.com/v1/messages"
-CLAUDE_MODEL = "claude-haiku-4-5"
 
 # Hugh doesn't need to remember an entire day's conversation.
 # This keeps the last 10 exchanges so the requests stay manageable.
@@ -291,7 +280,6 @@ CHAT_LOCK = threading.RLock()   # BRAIN_THREADS_V1: chat requests that change he
 MEMORY_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_memory")
 SUMMARY_EVERY = 10          # update the summary after every 10 new messages
 SUMMARY_MAX_LINES = 20      # FAST: the summary reads at most the last 20 new lines (it used to grow without end and time out)
-KEEP_ALIVE = "60m"           # FAST: keep the model loaded in Ollama for 60 minutes (default 5) so it does not reload
 last_reply_at = [0.0]       # FAST: the summary waits until she has been quiet for a while
 day_log = []
 day_summary = [""]
@@ -569,8 +557,7 @@ def messages_for(user_text, reminder=None):
 
 def send_json(url, payload, headers, timeout=120):
 
-    # Ollama and Claude both accept HTTP requests.
-    # This handles the connection so we don't duplicate it.
+    # One place that sends a JSON request and reads the JSON answer.
     request = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
@@ -588,53 +575,11 @@ def send_json(url, payload, headers, timeout=120):
         )
 
 
-def ask_ollama(user_text, reminder=None):
-
-    messages = [{
-        "role": "system",
-        "content": PERSONALITY + day_summary_text() + said_hint() + context_hint() + story_hint()
-    }]
-
-    messages.extend(
-        messages_for(user_text, reminder)
-    )
-
-    payload = {
-        "model": OLLAMA_MODEL,
-        "messages": messages,
-        "format": RESPONSE_SCHEMA,
-        "stream": False,
-        "think": False,
-        "keep_alive": KEEP_ALIVE,
-        "options": {
-            "temperature": 0.7,
-            "repeat_penalty": 1.15,
-            "num_ctx": 4096,
-            "num_predict": -1
-        }
-    }
-
-    data = send_json(
-        OLLAMA_URL,
-        payload,
-        {
-            "Content-Type": "application/json"
-        }
-    )
-
-    # Structured output comes back as JSON text.
-    # Convert it into a Python dictionary we can inspect.
-    return json.loads(
-        data["message"]["content"]
-    )
-
-
 # GEMINI_V1: Google Gemini brain. Key and model come from the room's "API key" box (brain_settings.json).
 # gemini-3.5-flash-lite = fastest (default). gemini-3.8-flash = smarter, a little slower.
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
 GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
 GEMINI_SMART = "gemini-3.8-flash"     # LONG_SHOW_V1: smarter model for presentations only
-SHOW_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash"]   # SMART_SHOW_V2: newest free Gemini 4 first (20 a day), then 3.8 Flash
 # SHOW_ROTATE_V1 (Imran, 28 Nov: "first presentation use one, second the next... when one runs out jump to the other"):
 #   each presentation starts with the NEXT smart model, so no single free limit runs out. A model that says
 #   "limit reached" (429) is skipped until midnight Pacific (when Google resets the free counts).
@@ -737,47 +682,6 @@ def ask_gemini(user_text, reminder=None, vertex=False):
     if text.startswith("```"):
         text = text.strip("`")
         text = text[text.find("{"):]
-    reply = json.loads(text[text.find("{"): text.rfind("}") + 1])
-    if not isinstance(reply.get("actions"), list):
-        reply["actions"] = []
-    if reply.get("emotion") not in EMOTIONS:
-        reply["emotion"] = "amused"
-    if reply.get("animation") not in ANIMATIONS:
-        reply["animation"] = "idle"
-    return reply
-
-
-# VENICE_V1: Venice AI (OpenAI-style chat API). Key + model from the room's "API key" box.
-VENICE_URL = "https://api.venice.ai/api/v1/chat/completions"
-VENICE_MODELS = ["deepseek-v4-1-flash", "grok-4-7", "venice-uncensored"]
-
-
-def ask_venice(user_text, reminder=None):
-    api_key = os.getenv("VENICE_API_KEY")
-    if not api_key:
-        raise ValueError("Venice isn't configured. Add the Venice API key in the room (button API key).")
-    model = os.getenv("VENICE_MODEL", "").strip() or VENICE_MODELS[0]
-    system = (PERSONALITY + day_summary_text() + said_hint() + context_hint() + story_hint()
-              + "\n\nReturn ONLY one JSON object with the keys response, emotion, animation, actions. No other text.")
-    payload = {
-        "model": model,
-        "messages": [{"role": "system", "content": system}] + messages_for(user_text, reminder),
-        "temperature": 0.9,
-        "max_tokens": 8000,
-        "response_format": {"type": "json_object"},
-        "venice_parameters": {"include_venice_system_prompt": False, "disable_thinking": True},   # only her personality, not Venice's own
-    }
-    headers = {"Content-Type": "application/json", "Authorization": "Bearer " + api_key}
-    try:
-        data = send_json(VENICE_URL, payload, headers)
-    except urllib.error.HTTPError as error:
-        if error.code != 400:
-            raise
-        payload.pop("response_format", None)          # this model does not take these settings: ask again without them
-        payload.pop("venice_parameters", None)
-        data = send_json(VENICE_URL, payload, headers)
-    text = data["choices"][0]["message"].get("content") or ""
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()   # some models write their thinking first
     reply = json.loads(text[text.find("{"): text.rfind("}") + 1])
     if not isinstance(reply.get("actions"), list):
         reply["actions"] = []
@@ -950,63 +854,6 @@ def ask_council(user_text, reminder=None):
     if reply.get("animation") not in ANIMATIONS:
         reply["animation"] = "idle"
     return reply
-
-
-def ask_claude(user_text, reminder=None):
-
-    # We don't need Claude yet, but when we do,
-    # this looks for the key stored in Windows.
-    api_key = os.getenv("ANTHROPIC_API_KEY")
-
-    if not api_key:
-        raise ValueError(
-            "Claude isn't configured. Add ANTHROPIC_API_KEY."
-        )
-
-    # Claude uses a tool call to give us structured information.
-    # The rest of the program gets the same fields as Ollama.
-    tools = [{
-        "name": "character_reply",
-        "description": (
-            "Generate Hugh Mann's spoken dialogue, "
-            "emotion, and animation."
-        ),
-        "input_schema": RESPONSE_SCHEMA
-    }]
-
-    payload = {
-        "model": CLAUDE_MODEL,
-        "max_tokens": 8000,
-        "system": PERSONALITY + day_summary_text() + said_hint() + context_hint() + story_hint(),
-        "messages": messages_for(user_text, reminder),
-        "tools": tools,
-        "tool_choice": {
-            "type": "tool",
-            "name": "character_reply"
-        }
-    }
-
-    data = send_json(
-        CLAUDE_URL,
-        payload,
-        {
-            "Content-Type": "application/json",
-            "x-api-key": api_key,
-            "anthropic-version": "2023-06-01"
-        }
-    )
-
-    for block in data["content"]:
-
-        if (
-            block.get("type") == "tool_use"
-            and block.get("name") == "character_reply"
-        ):
-            return block["input"]
-
-    raise ValueError(
-        "Claude didn't return a usable response."
-    )
 
 
 def check_reply(reply):
@@ -1195,15 +1042,15 @@ def fix_reaction(reply, user_text):
     return reply
 
 
-# CLOUD_FALLBACK_V1: if Gemini or Claude refuses (credits used up, free limit reached, no key, no internet),
-# she answers this message with the free Ollama brain on this laptop instead of going silent.
-# Paid brains get 2 tries per message (not 3), so a repeat costs less.
+# CLOUD_FALLBACK_V1: if the chosen brain refuses (credits used up, free limit reached, no key, no internet),
+# she answers this message with a free backup brain (Groq, then OpenRouter) instead of going silent.
+# Every brain gets 2 tries per message, so a repeat costs less.
 CLOUD_FAIL = [None]
 
 
 def ask_brain(user_text, provider):
     CLOUD_FAIL[0] = None
-    reply = _ask_brain(user_text, provider, 2 if provider in ("council", "gemini", "vertex", "venice", "openrouter", "groq", "claude") else MAX_ATTEMPTS)
+    reply = _ask_brain(user_text, provider, 2)
     # GROQ_V1: backups in order: free Groq (fast), then free OpenRouter. Never Ollama (slow PC).
     for backup, env in (("groq", "GROQ_API_KEY"), ("openrouter", "OPENROUTER_API_KEY")):
         if reply is not None or backup == provider or not CLOUD_FAIL[0] or not os.getenv(env):
@@ -1235,20 +1082,16 @@ def _ask_brain(user_text, provider, max_attempts):
                     reply = ask_openrouter(user_text, reminder, FAST_OR_MODELS[direct])
                 else:
                     reply = ask_council(user_text, reminder)
-            elif provider == "claude":
-                reply = ask_claude(user_text, reminder)
             elif provider == "gemini":
                 reply = ask_gemini(user_text, reminder)
             elif provider == "vertex":
                 reply = ask_vertex(user_text, reminder)
-            elif provider == "venice":
-                reply = ask_venice(user_text, reminder)
             elif provider == "openrouter":
                 reply = ask_openrouter(user_text, reminder)
             elif provider == "groq":                 # GROQ_V1
                 reply = ask_groq(user_text, reminder)
             else:
-                reply = ask_ollama(user_text, reminder)
+                raise ValueError("%s isn't configured (unknown brain)." % provider)
 
             reply = check_reply(reply)
             reply = remove_stage_directions(reply)
@@ -1322,8 +1165,7 @@ def _ask_brain(user_text, provider, max_attempts):
                 "AI service error:",
                 error.code
             )
-            if provider != "ollama":
-                CLOUD_FAIL[0] = "error %s" % error.code
+            CLOUD_FAIL[0] = "error %s" % error.code
             break
 
         except (urllib.error.URLError, TimeoutError) as error:
@@ -1332,8 +1174,7 @@ def _ask_brain(user_text, provider, max_attempts):
                 "Couldn't connect to the AI:",
                 error
             )
-            if provider != "ollama":
-                CLOUD_FAIL[0] = "no connection"
+            CLOUD_FAIL[0] = "no connection"
             break
 
         except (
@@ -1347,7 +1188,7 @@ def _ask_brain(user_text, provider, max_attempts):
                 "Problem with the AI response:",
                 error
             )
-            if provider != "ollama" and "configured" in str(error):   # no key saved for this brain
+            if "configured" in str(error):   # no key saved for this brain
                 CLOUD_FAIL[0] = "no key"
                 break
 
@@ -1379,17 +1220,15 @@ def _ask_brain(user_text, provider, max_attempts):
 def choose_provider():
 
     print("\nChoose the brain:")
-    print("1. Ollama (Local / Free)")
-    print("2. Claude (API / Paid)")
+    print("1. Council / Gemini")
+    print("2. Groq (free)")
+    print("3. OpenRouter (free)")
 
     choice = input(
         "\nSelection [1]: "
     ).strip()
 
-    if choice == "2":
-        return "claude"
-
-    return "ollama"
+    return {"2": "groq", "3": "openrouter"}.get(choice, "council")
 
 
 # API_KEY_V1: the API key and brain choice typed in the room (button "API key") are kept in
@@ -1403,11 +1242,9 @@ def load_settings():
             data = json.load(f)
     except Exception:
         data = {}
-    for k in ("anthropic_api_key", "gemini_api_key", "vertex_api_key", "venice_api_key", "openrouter_api_key", "groq_api_key", "vercel_api_key"):
+    for k in ("gemini_api_key", "vertex_api_key", "openrouter_api_key", "groq_api_key", "vercel_api_key"):
         if data.get(k):
             data[k] = clean_key(data[k])
-    if data.get("anthropic_api_key"):
-        os.environ["ANTHROPIC_API_KEY"] = data["anthropic_api_key"]
     if data.get("provider"):
         os.environ["BRAIN_PROVIDER"] = data["provider"]
     if data.get("gemini_api_key"):
@@ -1416,10 +1253,6 @@ def load_settings():
         os.environ["GEMINI_MODEL"] = data["gemini_model"]
     if data.get("vertex_api_key"):
         os.environ["VERTEX_API_KEY"] = data["vertex_api_key"]
-    if data.get("venice_api_key"):
-        os.environ["VENICE_API_KEY"] = data["venice_api_key"]
-    if data.get("venice_model"):
-        os.environ["VENICE_MODEL"] = data["venice_model"]
     if data.get("openrouter_api_key"):
         os.environ["OPENROUTER_API_KEY"] = data["openrouter_api_key"]
     if data.get("openrouter_model"):
@@ -1465,21 +1298,14 @@ def save_settings(data):
 
 
 def settings_view():
-    key = os.getenv("ANTHROPIC_API_KEY", "")
     return {
         "provider": get_provider_for_web(),
         "council_fast": council_mode("fast"),          # COUNCIL_V1
         "council_smart": council_mode("smart"),
         "council_modes": COUNCIL_MODES,
         "council_ready": bool(council_key()),
-        "ollama_model": OLLAMA_MODEL,
-        "claude_model": CLAUDE_MODEL,
-        "key_set": bool(key),
-        "key": key,
         "gemini_key": os.getenv("GEMINI_API_KEY", ""),
         "vertex_key": os.getenv("VERTEX_API_KEY", ""),
-        "venice_key": os.getenv("VENICE_API_KEY", ""),
-        "venice_model": os.getenv("VENICE_MODEL", "").strip() or "deepseek-v4-1-flash",
         "openrouter_key": os.getenv("OPENROUTER_API_KEY", ""),
         "openrouter_model": os.getenv("OPENROUTER_MODEL", "").strip() or OPENROUTER_MODELS[0],
         "vercel_key": os.getenv("VERCEL_API_KEY", ""),      # VERCEL_GROK_V1
@@ -1505,8 +1331,8 @@ def settings_view():
 #     POST /live_token  -> a short-lived Google token (the real key never goes to the page) + her personality,
 #                          today's memory and her old lines, so the live voice is still HER
 #     POST /live_log    -> what you said and what she said, saved into her day memory and no-repeat list
-#     POST /think       -> hard questions: the live voice asks her big brain (OpenRouter free, then Gemini, then Venice,
-#                          Ollama only last) and says the answer
+#     POST /think       -> hard questions: the live voice asks her big brain (the brains in THINK_ORDER)
+#                          and says the answer
 # ============================================================================
 LIVE_MODELS = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"]   # 28 Nov: 3.8 Live = Unlimited requests/day on his free project   # 3.1 flash live = free tier on Google's pricing page
 LIVE_VOICES = ["Leda", "Laomedeia", "Sadachbia", "Zephyr", "Autonoe", "Aoede", "Kore", "Despina", "Callirrhoe", "Achird", "Puck", "Fenrir"]   # VOICE_MENU_V1: more voices (Google Live API list)
@@ -1650,8 +1476,8 @@ no emojis. If you are not sure, say so plainly. Do not roast; she adds the attit
 
 
 def think_answer(question):
-    """Hard questions from the live voice. Tries THINK_ORDER: OpenRouter (free models), Gemini (free-tier key),
-    Venice, and Ollama only as the very last backup (it is slow). Skips any brain with no key. Returns (answer, who)."""
+    """Hard questions from the live voice. Tries the brains in THINK_ORDER. Skips any brain with no key.
+    Returns (answer, who)."""
     question = str(question or "").strip()[:2000]
     if not question:
         raise ValueError("no question")
@@ -1686,19 +1512,8 @@ def think_answer(question):
                                                       "contents": [{"role": "user", "parts": [{"text": user}]}]},
                                  {"Content-Type": "application/json", "x-goog-api-key": os.getenv("GEMINI_API_KEY")}, 30)
                 text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"] if not p.get("thought")).strip()
-            elif who == "venice":
-                if not os.getenv("VENICE_API_KEY"):
-                    continue
-                model = os.getenv("VENICE_MODEL", "").strip() or VENICE_MODELS[0]
-                data = send_json(VENICE_URL, {"model": model, "messages": msgs, "max_tokens": 900,
-                                              "venice_parameters": {"include_venice_system_prompt": False, "disable_thinking": True}},
-                                 {"Content-Type": "application/json", "Authorization": "Bearer " + os.getenv("VENICE_API_KEY")}, 30)
-                text = re.sub(r"<think>.*?</think>", "", data["choices"][0]["message"].get("content") or "", flags=re.S).strip()
             else:
-                model = OLLAMA_MODEL
-                data = send_json(OLLAMA_URL, {"model": model, "stream": False, "think": False, "keep_alive": KEEP_ALIVE, "messages": msgs},
-                                 {"Content-Type": "application/json"}, 120)
-                text = (data.get("message") or {}).get("content", "").strip()
+                continue
             if text:
                 return text, "%s (%s)" % (who, model)
             tried.append(who + ": empty answer")
@@ -1709,7 +1524,7 @@ def think_answer(question):
 # ============================================================================
 # SMART_TV_V1: her TV can draw anything and show real photos.
 #   POST /draw {"what": "a horse"} -> {"svg": "<svg ...>"}  simple cartoon drawing; the page draws it stroke by stroke.
-#       Made by Gemini first, then OpenRouter, then Venice (no Claude). Kept in brain_memory/drawings/ (same word = instant).
+#       Made by Gemini first, then Groq, then OpenRouter. Kept in brain_memory/drawings/ (same word = instant).
 #   GET /picture?q=eiffel tower -> the photo of the best Wikipedia page for those words (kept in brain_memory/pictures/).
 # ============================================================================
 DRAW_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_memory", "drawings")
@@ -1783,16 +1598,11 @@ def make_drawing(what):
     user = "Draw: " + what
     tried = []
     # DRAW_FAST_V1 (Imran, 29 Nov: "drawing is slower", "no Claude in this app"): the fast free Gemini Flash-Lite draws first,
-    # then Groq, then OpenRouter / Venice. (The council with Claude Haiku is no longer used for drawings.)
+    # then Groq, then OpenRouter.
     user += "\n(Keep it simple: about 15 to 40 shapes, so it draws fast.)"
-    for who in ("gemini", "groq", "openrouter", "venice"):
+    for who in ("gemini", "groq", "openrouter"):
         try:
-            if who == "council":
-                if not council_key():
-                    continue
-                text = council_text(DRAW_SYSTEM + "\n\n" + user, timeout=150, mode="claude_cheap")
-                who = "council (Claude Haiku)"
-            elif who == "gemini":
+            if who == "gemini":
                 if not os.getenv("GEMINI_API_KEY"):
                     continue
                 models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"]   # DRAW_FAST_V1: fastest first
@@ -1828,14 +1638,6 @@ def make_drawing(what):
                     continue
                 data = openrouter_send({"model": os.getenv("OPENROUTER_MODEL", "").strip() or OPENROUTER_MODELS[0], "max_tokens": 6000,
                                         "messages": [{"role": "system", "content": DRAW_SYSTEM}, {"role": "user", "content": user}]}, 90)
-                text = data["choices"][0]["message"].get("content") or ""
-            else:
-                if not os.getenv("VENICE_API_KEY"):
-                    continue
-                data = send_json(VENICE_URL, {"model": os.getenv("VENICE_MODEL", "").strip() or VENICE_MODELS[0], "max_tokens": 6000,
-                                              "messages": [{"role": "system", "content": DRAW_SYSTEM}, {"role": "user", "content": user}],
-                                              "venice_parameters": {"include_venice_system_prompt": False, "disable_thinking": True}},
-                                 {"Content-Type": "application/json", "Authorization": "Bearer " + os.getenv("VENICE_API_KEY")}, 90)
                 text = data["choices"][0]["message"].get("content") or ""
             svg, desc = clean_svg(text), drawing_desc(text)
             os.makedirs(DRAW_DIR, exist_ok=True)
@@ -2125,7 +1927,6 @@ def story_hint():
     return ("\n\nYOUR OWN STORY (true facts about how you were built; use them, never make up other facts):\n" + story) if story else ""
 
 
-SHOW_ACTIONS = ["idle", "wave", "talk", "walk", "walk_to_bed", "sit", "cross", "thumbs", "point_camera"]
 PRESENT_ACTIONS = ["idle", "wave", "talk", "cross", "thumbs", "point_camera"]   # PRESENT_STAY_V1: no "walk" (she walked back and forth mid-talk)   # SHOW_STEP_V1: her own presentations stay standing (no sofa in the middle of the talk)
 
 
@@ -2133,19 +1934,6 @@ def model_text(provider, system, user, max_tokens=4000, smart=False):
     """One plain call to the chosen brain; returns its text. Used for writing presentation shows."""
     if provider == "council":
         return council_text(system + "\n\n" + user + "\n\nReturn ONLY the JSON object.", "smart", 300)
-    if provider == "venice":
-        payload = {"model": os.getenv("VENICE_MODEL", "").strip() or VENICE_MODELS[0], "temperature": 0.9, "max_tokens": max_tokens,
-                   "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                   "response_format": {"type": "json_object"}, "venice_parameters": {"include_venice_system_prompt": False, "disable_thinking": True}}
-        headers = {"Content-Type": "application/json", "Authorization": "Bearer " + (os.getenv("VENICE_API_KEY") or "")}
-        try:
-            data = send_json(VENICE_URL, payload, headers, 300)
-        except urllib.error.HTTPError as error:
-            if error.code != 400:
-                raise
-            payload.pop("response_format", None); payload.pop("venice_parameters", None)
-            data = send_json(VENICE_URL, payload, headers, 300)
-        return data["choices"][0]["message"].get("content") or ""
     if provider == "groq":                      # PRESENT_FIX_V1: Groq can write shows too (free plan: 8K tokens a minute)
         data = groq_send({"model": groq_model(), "temperature": 0.9, "max_tokens": min(max_tokens, 7000),
                           "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -2184,15 +1972,7 @@ def model_text(provider, system, user, max_tokens=4000, smart=False):
                 continue
             print("Show written by %s." % model)
             return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"] if not p.get("thought"))
-    if provider == "claude":
-        data = send_json(CLAUDE_URL, {"model": CLAUDE_MODEL, "max_tokens": max_tokens, "system": system,
-                                      "messages": [{"role": "user", "content": user}]},
-                         {"Content-Type": "application/json", "x-api-key": os.getenv("ANTHROPIC_API_KEY") or "", "anthropic-version": "2023-06-01"}, 300)
-        return "".join(b.get("text", "") for b in data.get("content", []))
-    data = send_json(OLLAMA_URL, {"model": OLLAMA_MODEL, "stream": False, "think": False, "format": "json", "keep_alive": KEEP_ALIVE,
-                                  "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                                  "options": {"temperature": 0.8, "num_ctx": 12288, "num_predict": max_tokens}}, {"Content-Type": "application/json"}, 300)
-    return data["message"]["content"]
+    raise ValueError("%s isn't configured (unknown brain)." % provider)
 
 
 # INVENT_SHOW_V1: every presentation is invented fresh. A random format and opening are picked, the last
@@ -2516,7 +2296,7 @@ def get_provider_for_web(requested=None):
 #   writing the rest, then {"done": true, response, emotion, animation, actions} at the end.
 #   The brain writes her words first and her face/moves last (after ###), so words can stream.
 #   Same rules as /brain: no repeated old lines, day memory, room facts. Old /brain still works.
-#   Streams: OpenRouter, Venice, Gemini, Vertex, Ollama. Claude (or any failure) uses the normal brain.
+#   Streams: Council, Gemini, Vertex, Groq, OpenRouter. Any failure uses the normal brain.
 # ============================================================================
 STREAM_FORMAT = """
 OUTPUT (you are heard live, sentence by sentence):
@@ -2587,22 +2367,17 @@ def stream_tokens(provider, system, messages):
                 if d.get("delta"):
                     yield d["delta"]
         return
-    if provider in ("openrouter", "venice", "groq") or provider in FAST_OR_MODELS:
+    if provider in ("openrouter", "groq") or provider in FAST_OR_MODELS:
         if provider == "groq":                   # GROQ_V1
             key = os.getenv("GROQ_API_KEY")
             url, model = GROQ_URL, groq_model()
             extra = {"reasoning_effort": "low"} if "gpt-oss" in model else {}
             headers = {"User-Agent": "AI-World/1.0"}   # GROQ_UA_V1
-        elif provider != "venice":
+        else:
             key = os.getenv("OPENROUTER_API_KEY")
             url, model = OPENROUTER_URL, FAST_OR_MODELS.get(provider) or os.getenv("OPENROUTER_MODEL", "").strip() or OPENROUTER_MODELS[0]
             extra = {}
             headers = {"HTTP-Referer": "http://localhost:8081", "X-Title": "AI World"}
-        else:
-            key = os.getenv("VENICE_API_KEY")
-            url, model = VENICE_URL, os.getenv("VENICE_MODEL", "").strip() or VENICE_MODELS[0]
-            extra = {"venice_parameters": {"include_venice_system_prompt": False, "disable_thinking": True}}
-            headers = {}
         if not key:
             raise ValueError("%s isn't configured." % provider)
         headers.update({"Content-Type": "application/json", "Authorization": "Bearer " + key})
@@ -2645,24 +2420,6 @@ def stream_tokens(provider, system, messages):
                     for part in (cand.get("content") or {}).get("parts") or []:
                         if part.get("text") and not part.get("thought"):
                             yield part["text"]
-        return
-    if provider == "ollama":
-        payload = {"model": OLLAMA_MODEL, "stream": True, "think": False, "keep_alive": KEEP_ALIVE,
-                   "messages": [{"role": "system", "content": system}] + messages,
-                   "options": {"temperature": 0.7, "repeat_penalty": 1.15, "num_ctx": 4096}}
-        req = urllib.request.Request(OLLAMA_URL, data=json.dumps(payload).encode("utf-8"),
-                                     headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(req, timeout=120) as res:
-            for raw in res:
-                try:
-                    d = json.loads(raw.decode("utf-8", "replace"))
-                except Exception:
-                    continue
-                piece = (d.get("message") or {}).get("content")
-                if piece:
-                    yield piece
-                if d.get("done"):
-                    return
         return
     raise ValueError("%s does not stream here" % provider)
 
@@ -2768,7 +2525,7 @@ def stream_reply(user_text, provider, emit, reminder=None, allow_old=False):
 
 
 def stream_brain(user_text, provider, emit):
-    """The chosen brain streams; if it fails before saying anything, slow Ollama streams; last, the normal brain."""
+    """The chosen brain streams; if it fails before saying anything, Groq streams; last, the normal brain."""
     if provider == "council":                   # FAST_TALK_V1: stream from Gemini / OpenRouter directly when we can
         direct = fast_direct()
         order = [direct] if direct else ["council"]   # COUNCIL_STREAM_V1: Claude streams through AI Council Chat too
@@ -2878,12 +2635,6 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": str(error)}, 400)
                 return
             data = load_settings()
-            if "api_key" in payload:
-                data["anthropic_api_key"] = clean_key(payload.get("api_key"))
-                if data["anthropic_api_key"]:
-                    os.environ["ANTHROPIC_API_KEY"] = data["anthropic_api_key"]
-                else:
-                    os.environ.pop("ANTHROPIC_API_KEY", None)
             if "gemini_api_key" in payload:
                 data["gemini_api_key"] = clean_key(payload.get("gemini_api_key"))
                 if data["gemini_api_key"]:
@@ -2899,15 +2650,6 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
                     os.environ["VERTEX_API_KEY"] = data["vertex_api_key"]
                 else:
                     os.environ.pop("VERTEX_API_KEY", None)
-            if "venice_api_key" in payload:
-                data["venice_api_key"] = clean_key(payload.get("venice_api_key"))
-                if data["venice_api_key"]:
-                    os.environ["VENICE_API_KEY"] = data["venice_api_key"]
-                else:
-                    os.environ.pop("VENICE_API_KEY", None)
-            if payload.get("venice_model"):
-                data["venice_model"] = str(payload["venice_model"])
-                os.environ["VENICE_MODEL"] = data["venice_model"]
             if "openrouter_api_key" in payload:
                 data["openrouter_api_key"] = clean_key(payload.get("openrouter_api_key"))
                 if data["openrouter_api_key"]:
