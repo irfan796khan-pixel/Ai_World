@@ -139,7 +139,7 @@
           float len = (tf - tn) * length(vW - cameraPosition), sum = 0.0;
           for (int i = 0; i < ${N}; i++) {
             vec3 q = ro + rd * mix(tn, tf, (float(i) + 0.5) / ${N}.0);
-            float s = 0.004 + 0.012 * q.z;                                     // the edges get softer further from the window
+            float s = 0.02 + 0.035 * q.z;   // SOFT_LIGHT_V1: wide soft edges                                     // the edges get softer further from the window
             sum += winMask(q.xy, s) * exp(-q.z / 2.6) * smoothstep(0.0, 0.35, q.z);
           }
           float a = uI * (sum / ${N}.0) * min(len, 2.5);

@@ -4918,6 +4918,11 @@ window.addEventListener('resize', () => {
   const lampSpot = new THREE.SpotLight(0xffd2a0, 0, 6, Math.PI / 3, 0.6, 1.6); lampSpot.position.set(2.75, 1.5, -1.8);       // the lamp's pool of light
   lampSpot.target.position.set(2.2, 0, -1.2); lampSpot.castShadow = true; lampSpot.shadow.mapSize.set(512, 512); lampSpot.shadow.bias = -0.002; lampSpot.shadow.normalBias = 0.02;
   Object.assign(lampSpot.shadow.camera, { near: 0.1, far: 5 }); scene.add(lampSpot, lampSpot.target);
+  // SOFT_LIGHT_V1 (Imran 30 Nov: "smooth lighting, not sharp"): blurred shadow edges, a soft-edged lamp pool, a gentler key/fill ratio on her face
+  renderer.shadowMap.type = THREE.PCFShadowMap;                                    // PCF honours shadow.radius (PCFSoft ignores it); no light bleeding like VSM
+  sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 4;                        // soft window-bar shadows, shapes still visible
+  lampSpot.penumbra = 1.0; lampSpot.shadow.radius = 4;
+  RIG.fill = 0.75; RIG.edge = 1.0;                                                  // fill almost as strong as the key: soft, even face light
   const ceilL = new THREE.PointLight(0xfff0d8, 0, 5.5, 1.5); ceilL.position.set(0, 2.85, -0.2); scene.add(ceilL);             // ceiling spots (one light, 4 glowing discs)
   const tvL = new THREE.PointLight(0x7aa8ff, 0, 3.2, 1.8); tvL.position.set(-2.6, 1.5, 0.13); scene.add(tvL);                // TV glow
   // ROOM_LIGHT_FX_V1: fairy lights, dust in the sunbeam, soft light shaft (room/room_light_fx.js). Made now with the other lights.
