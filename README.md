@@ -10,7 +10,7 @@ we talk  >  brain thinks  >  brain sends words + emotion + action  >  she speaks
 ## 2-person team
 | Part | Who | Job |
 |---|---|---|
-| Brain | Steven (`Brain.py`) | Decides what she says, her emotion and her move (Ollama `qwen3:4b` now, Claude ready for later) |
+| Brain | Steven (`Brain.py`) | Decides what she says, her emotion and her move (AI Council / Gemini, with free Groq and OpenRouter as backups) |
 | Body, room, face and voice | Imran (`Girl_Room.html` + servers) | 3D model, movements, the room, face shapes, VoiceStudio voice, quick replies, Presentation show |
 
 The voice and the face are now part of the body side (VoiceStudio + the face system in the page). MetaHuman (realistic) is dropped; she stays cartoon style.
@@ -18,34 +18,31 @@ The voice and the face are now part of the body side (VoiceStudio + the face sys
 ## Run it (Windows) — one click
 Double-click `run_girl_room.bat` (or the **Start AI World** shortcut on the Desktop, or VS Code: Terminal → Run Task → "AI World: start"). It:
 1. opens **VoiceStudio** if it is not open yet, and waits (up to 90 s) until her voice answers on port 3900,
-2. starts the brain: `Brain.py --serve --port 5005` (Ollama `qwen3:4b`; run `ollama pull qwen3:4b` once),
+2. starts the brain: `Brain.py --serve --port 5005` (online brains only; keys go in the room's **API key** box),
 3. starts `page_server.py` on port 8081 (the room + her voice passed through to VoiceStudio, so the browser does not block it),
 4. opens http://localhost:8081/Girl_Room.html.
 If a part is already running it is not started twice. Keep the black windows open while you use her.
 
 Her voice: the VoiceStudio profile **AI World Girl** (female, young adult, moderate pitch, American accent). Every line VoiceStudio makes is saved in `voice_cache/` and plays at once next time; the presentation lines are made in the background after the page opens (the button shows `Presentation (voice x/45)`). VoiceStudio is much faster on the NVIDIA GPU (about 2 s a line) than on the CPU (10–30 s).
 
-Other way to start: `python brain_server.py ollama` serves the room and the brain together on 8081 (also passes the voice through).
 
 How a sentence travels: you type → a quick reply answers at once if one matches → otherwise the page sends it to the brain → Brain.py answers `{response, emotion, animation}` → bubble + voice + face mood + move (wave, nod, shake_head, shrug, cross_arms, idle).
 Type `new chat` to clear the brain's memory of the chat (`reset` alone cleans up the room).
 `Girl_Room.html?proposal` starts the class presentation script by itself.
 Opening the html file directly (file:///) does not work: the browser blocks loading `Girl_character_mixamo.glb` and her voice.
 
-## Cozy room, memory shelf and hologram teacher (section 7 of Girl_Room.html)
+## Cozy room, memory shelf and TV lessons (section 7 of Girl_Room.html)
 - **Cozy room:** fairy lights that twinkle, pillows, a teddy bear and a bunny, a bean bag, a pink rug and an "AI World" neon sign. Say `cozy mode off` / `make the room cozy`, or `AIWorld.cozy(false)`.
 - **Memory shelf:** a bookshelf on the left wall. Every book is one of YOUR files in the folder `memory_books/` (pictures: jpg png gif webp bmp, notes: txt md). Put files there from your computer, press **Add to shelf** (works from a phone browser too), or drag a file onto the room. `memory_books/` is in `.gitignore`, so your files never go to GitHub.
   - `open the picture of the beach`, `show me my shopping list note`, `pull out a random picture` -> she walks to the shelf, pulls the book out, it flies to the TV and opens there.
   - `what's on your shelf` -> the list of books on the TV.
-- **Hologram teacher:** `explain how rainbows work`, `teach me about atoms`, `how does the internet work` -> she taps her wrist, a neon screen pops up beside her, a glowing 3D model is built next to it (atom, solar system, globe, DNA, wave, gears, chart, network, heart, rocket, or a spinning shape), and she explains step by step while pointing at the screen. The steps come from the brain; with no brain only a few built-in topics work (atoms, solar system, gravity, internet, rainbows, DNA, heart). `close the hologram` hides it.
+- **TV lessons:** `explain how rainbows work`, `teach me about atoms`, `how does the internet work` -> she walks to her TV and explains step by step with drawings on the screen. (The old wrist hologram and neon answer card were removed.)
 - **Three-point lighting (podcast style):** a soft KEY light 45 degrees to the camera's right just above her eyes, a FILL light on the other side at half strength (2:1), and an EDGE light behind and above her for a rim on hair and shoulders, plus the room's practical lights (lamp, fairy lights, neon). The rig follows her and the camera. `AIWorld.lights({key:1, fill:0.5, edge:1.3})` or `AIWorld.lights(false)`.
 - **The brain picks her moves:** Brain.py now knows her room and body (ROOM_ACTIONS: walk, kick, sit, lamp_on/off, tv_on/off, tv_text, write_board, knock_glass, point, wave, face_me, trip, clean_up, explain, open_memory) and sends `actions` with every answer, so any way of asking works without new code. Each answer with moves is learned, so the same sentence works instantly next time. With the brain on, short ready-made replies only answer when they match most of the sentence.
-- **Hands on the hologram:** while explaining she taps the neon screen to start (a ripple spreads where her finger lands), swipes it to turn each page, and reaches into the glowing 3D model to spin it while it grows bigger. She also taps the answer card when it pops out.
 - **No repeats:** her ready-made lines are remembered for the whole session; she always picks one she hasn't said yet, and only reuses the oldest when every option is used up.
 - **She does what she says:** plain orders move her even when they miss a ready-made reply: `kick the ball` (she walks behind the ball wherever it rolled, lines up and kicks it), `turn off the light`, `switch the TV on`, `go sit on the couch`, `write hello on the board`, `knock the glass over`, `walk to the window`, `clean up`. When the brain answers "Okay, I'll kick the ball!" she now actually does it. `AIWorld.command("text")` shows what a sentence turns into.
-- **Neon answer card:** ask her any question ("why is the sky blue?", "what's your name") and while she answers, a pink neon card shoots out of her wrist and floats beside her head with your question and her answer typing itself out, then slides back into her wrist. `AIWorld.answerCard("question", "answer")` shows one by hand.
-- Actions for the brain: `{book:"beach"}`, `{book:"random"}`, `{shelf:"list"}`, `{holo:"how magnets work"}`, `{holo:{title:"Magnets", steps:["...","..."], build:"wave"}}`, `{holo:false}`.
-- Server: `shelf.py` adds `GET /api/books` (the list) and `POST /api/books?name=file.jpg` (save a file) to `page_server.py` and `brain_server.py`.
+- Actions for the brain: `{book:"beach"}`, `{book:"random"}`, `{shelf:"list"}`, `{holo:"how magnets work"}` (a TV lesson), `{holo:false}`.
+- Server: `shelf.py` adds `GET /api/books` (the list) and `POST /api/books?name=file.jpg` (save a file) to `page_server.py`.
 
 ## Files
 - `Girl_Room.html` — the room + the girl + the action door. One file, three.js r147 from CDN (r128 could only blend 8 face shapes at once, so moods with many shapes lost the jaw).
@@ -56,21 +53,12 @@ Opening the html file directly (file:///) does not work: the browser blocks load
 - `run_girl_room.bat` — one click: VoiceStudio + brain + room.
 - `page_server.py` — serves the room on 8081 and passes `/v1/audio/...` to VoiceStudio (saves every made line in `voice_cache/`).
 - `wait_for.py` — small helper the start file uses to wait until VoiceStudio / the brain answers.
-- `brain_server.py` — serves the page and connects it to `Brain.py` (`/brain`, `/brain/health`).
-- `Brain.py` — the brain (Ollama or Claude). She is a roast comedian (grown woman, no fixed name) and remembers the whole day: last 20 back-and-forths word for word + a short day summary updated in the background every 10 messages, saved in `brain_memory/<date>.json` and `<date>_summary.txt` (loaded again after a restart).
-- `start_brain.bat` — starts Ollama (if needed) and the brain on port 5005 on its own.
-- `BrainWithScript.py` — the same brain plus a `script` command that reads a fixed intro text.
+- `Brain.py` — the brain (AI Council / Gemini, Groq, OpenRouter; Grok through Vercel for shows). She is a roast comedian (grown woman, no fixed name) and remembers the whole day: last 20 back-and-forths word for word + a short day summary updated in the background every 10 messages, saved in `brain_memory/<date>.json` and `<date>_summary.txt` (loaded again after a restart).
+- `start_brain.bat` — starts the brain on port 5005 on its own.
 - `roast_script.json` — the show for the **Presentation** button: she performs the lines in order (voice, one-sentence subtitles, moves). Edit the text/actions freely; `sayAs` fixes how the voice reads words like Brain.py. Press Presentation again to stop. `AIWorld.show.run('other.json')` plays another script.
 - `VOICESTUDIO.md` — her voice: free local VoiceStudio (built into the page), with the browser voice as backup.
-- `tools/` — the Python scripts that rebuilt the face (cut the lips open, added teeth/tongue/mouth, new face shapes). Run `python build_face.py out.glb` with the old model saved as `orig.glb` (paths inside the script point to /home/claude/work).
+- `tools/export_phone_prompts.py` — writes `phone/prompts.json` from `Brain.py` for the phone app. (The one-time model and patch scripts were removed on 29 Nov 2026; they are still in the Git history.)
 
-## Local fixes (Nov 9) and their patch scripts
-Each fix is also a small patch script in `tools/` that is safe to run twice, so a fresh GitHub copy can get them back:
-- `tools/talkmix_patch.py Girl_Room.html` — her talking moves change every reply: random start, speed and strength of the talking clip + random hand accents (talk, one-hand question, two-hand question, left or right hand). A gesture from the brain always wins.
-- `tools/braindot_patch.py Girl_Room.html` — a dot at the top: green "Brain: on", red "Brain: off" (checks every 5 s, connects the brain if it starts after the page).
-- `tools/subtitle_patch.py Girl_Room.html` — smaller subtitle (14 px) that always sits above the buttons bar.
-- `tools/roast_brain_patch.py Brain.py` — replaces "Hugh Mann" with her roast personality.
-- `tools/day_memory_patch.py Brain.py` — the whole-day memory described above.
 
 ## The action door (for the brain)
 Everything goes through `window.AIWorld` in the page.
@@ -159,7 +147,7 @@ Tune in the console: `AIWorld.echo.limit = 0.5` (lower drops more), `AIWorld.ech
 ## Sentence streaming (typed chat + old live chat) — STREAM_SENTENCES_V1
 She starts talking after her FIRST sentence instead of waiting for the whole answer.
 - `Brain.py` `POST /brain_stream`: the brain writes her words first and her face/moves last (after `###`); each finished sentence is sent to the page at once (`{"say": ...}`), then `{"done": true, response, emotion, animation, actions}`.
-- Streams with OpenRouter, Venice, Gemini, Vertex and Ollama. If the chosen brain fails before saying anything, Ollama streams; last, the normal `/brain` way. Claude is not streamed (it uses the normal way).
+- Streams with AI Council, Gemini, Vertex, Groq and OpenRouter. If the chosen brain fails before saying anything, Groq streams; last, the normal `/brain` way.
 - No-repeat stays on: an old line is skipped; if the answer starts with 2 old lines it stops at once and asks again, and the second try always speaks (never silent).
 - `<think>...</think>` text from thinking models is never spoken. If a brain ignores the format and writes JSON, the words are read from the JSON at the end.
 - Page: each sentence goes into her line queue; her Piper voice for that sentence starts being made the moment it arrives, so the next one is ready when she finishes. Moves and face come at the end of the answer.
@@ -171,7 +159,7 @@ Button **Live chat** now uses Google's Gemini Live when a Gemini key is saved (A
 One open line: your voice goes up while you talk, her voice comes back while it is being made, and talking over her cuts her off at once. No "speech → text → brain → voice" waiting.
 - `Brain.py` `POST /live_token`: makes a short-lived Google token (the real key stays in `brain_settings.json`) and sends her personality, the room right now, today's memory, the last 12 lines and her old lines (no-repeat).
 - `POST /live_log`: every finished turn goes into her day memory and the 3-day no-repeat list, like typed chat.
-- `POST /think`: hard questions (facts, maths, code) — the live voice calls the tool `think_hard`, Brain.py asks OpenRouter (free models) first, then Gemini, then Venice, and Ollama only as the very last backup (it is slow). No Claude. Any brain without a saved key is skipped.
+- `POST /think`: hard questions (facts, maths, code) — the live voice calls the tool `think_hard`, Brain.py asks the brains in `THINK_ORDER` (Gemini, Groq, AI Council, OpenRouter). Any brain without a saved key is skipped.
 - Tool `room_action`: she walks, sits, points, turns the lamp/TV on, changes face while she talks (same actions as the brain).
 - Her live voice goes through the same sound path as Piper, so her mouth follows the real sound.
 - Typed text while the live line is open goes into the same live talk.

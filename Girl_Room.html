@@ -1381,6 +1381,7 @@ function mocapTick(t, dt) {
 // 4. HOOK FOR PARTNERS (brain / voice / face) — use window.AIWorld
 // ============================================================================
 window.AIWorld = {
+  phone: !!(window.AIWorld && window.AIWorld.phone),   // PHONE_FLAG_V1: phone_brain.js sets this before the page; keep it
   ready: false,
   idle: true,                 // set false to stop the built-in breathing/blink
   THREE, scene, camera, renderer, controls, room, girl, bones, morphMeshes, ROOM_SPOTS,
@@ -1885,7 +1886,7 @@ async function presentStream(text) {
 // STREAM_SENTENCES_V1: Brain.py /brain_stream sends each sentence the moment it is written.
 // She says sentence 1 while the brain is still writing sentence 2, and her voice for the next sentence
 // is made while she says this one. Her face and moves come at the end of the answer.
-// Returns false (so the old way runs) when the brain has no /brain_stream (older Brain.py, brain_server.py).
+// Returns false (so the old way runs) when the brain has no /brain_stream (older Brain.py).
 async function brainStream(text) {
   const base = String(window.AIWorld.brainUrl || '');
   if (!/brain$/.test(base) || window.AIWorld.noStream) return false;
@@ -1920,7 +1921,6 @@ async function brainStream(text) {
   }
   const j = done && !done.error ? done : { response: said.join(' '), emotion: 'neutral', animation: 'idle', actions: [] };
   console.log('brain: whole answer after ' + Math.round(performance.now() - t0) + ' ms (' + said.length + ' sentences)');
-  if (isQuestion(text)) answerCard(text, j.response);
   let acts = Array.isArray(j.actions) ? brainActs(j.actions) : [];
   if (!acts.length) { const s = ROOM_CMD(j.response, true) || ROOM_CMD(text); if (s) { acts = s.acts; j.animation = undefined; } }   // she said a room action but gave no moves: do it anyway
   if (acts.length) { window.AIWorld.stop(); window.AIWorld.act(acts); }
@@ -1943,7 +1943,7 @@ async function hear(text) {
     if (words > 3 && hit / words < 0.5) e = null;
   }
   if (e && BRAIN.ok && window.AIWorld.brainUrl && (e.say || []).every(o => SAID3.has(o))) e = null;   // NO_REPEAT_V1: all its lines are old, the brain says something new
-  if (e) { const r = runQuick(e); if (isQuestion(text) && r && r.say) answerCard(text, r.say); return r; }
+  if (e) return runQuick(e);
   if (typeof window.AIWorld.onUnmatched === 'function') { window.AIWorld.onUnmatched(text); return null; }
   if (window.AIWorld.brainUrl) {
     showBubble('…', 20);
@@ -1951,7 +1951,6 @@ async function hear(text) {
     try {
       const r = await fetch(window.AIWorld.brainUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, context: roomNow() }) });   // LIVE_CONTEXT_V1
       const j = await r.json();
-      if (j && j.response && !j.error && isQuestion(text)) answerCard(text, j.response);
       if (j && Array.isArray(j.actions)) { j.actions = brainActs(j.actions); if (!j.actions.length) j.actions = undefined; }   // the brain chose her moves
       if (j && j.response && !j.error && !Array.isArray(j.actions)) {   // brain gave no moves: if she or you clearly said a room action, do it anyway
         const said = ROOM_CMD(j.response, true) || ROOM_CMD(text);
@@ -1968,7 +1967,7 @@ async function hear(text) {
   sayMain("I don't know that one yet. No brain is connected. Start me with run_girl_room.bat.");
   return null;
 }
-// ---- brain: run_girl_room.bat starts brain_server.py, which serves this page AND the brain on the same port.
+// ---- brain: run_girl_room.bat starts Brain.py on port 5005 (start_brain.bat) and page_server.py for this page.
 //   The page asks /brain/health once; if the brain answers, typed text that no quick reply knows goes to /brain.
 const BRAIN = { ok: false, provider: null };
 function brainOn5005() {   // no brain on this page's own server: try Brain.py on its own port (run_girl_room.bat can start "Brain.py --serve --port 5005")
@@ -3228,17 +3227,12 @@ window.AIWorld.onFrame.push((t) => {
   MOOD.neonLight.intensity = 1.0 + 0.15 * Math.sin(t * 3); MOOD.shaft.material.opacity = 0.13 + 0.03 * Math.sin(t * 0.7);
   for (let i = 0; i < COZY.lights.length; i++) COZY.lights[i].intensity = 0.8 + 0.15 * Math.sin(t * 1.3 + i * 2);
 });
-// wrist glow band (shows while she taps her wrist and while a hologram is open) + book sparkle trail
-const WRIST = new THREE.Group();
-{ WRIST.add(new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 8, 24), new THREE.MeshBasicMaterial({ color: 0x67e8f9 }))); WRIST.add(haloSprite(0x22d3ee, 0.35, 0.9)); WRIST.visible = false; scene.add(WRIST); }
+// book sparkle trail
 const SPARK = { pts: null, life: [], vel: [], n: 80, next: 0 };
 { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPARK.n * 3).fill(-99), 3));
   SPARK.pts = new THREE.Points(g, new THREE.PointsMaterial({ map: halo, color: 0xffb3e6, size: 0.12, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   SPARK.pts.frustumCulled = false; scene.add(SPARK.pts); for (let i = 0; i < SPARK.n; i++) { SPARK.life.push(0); SPARK.vel.push(V3(0, 0, 0)); } }
 window.AIWorld.onFrame.push((t, dt) => {
-  const showWrist = (act.cur && act.cur._kind === 'holotap') || (typeof HOLO !== 'undefined' && HOLO.on) || (typeof CARD !== 'undefined' && CARD.mesh.visible);
-  WRIST.visible = !!(showWrist && bones.handL);
-  if (WRIST.visible) { bones.handL.getWorldPosition(WRIST.position); WRIST.lookAt(camera.position); WRIST.children[1].material.opacity = 0.6 + 0.3 * Math.sin(t * 8); }
   const pos = SPARK.pts.geometry.attributes.position;
   if (typeof BOOKFX !== 'undefined' && BOOKFX.m && BOOKFX.t < 2.0) for (let k = 0; k < 3; k++) {
     const i = SPARK.next = (SPARK.next + 1) % SPARK.n, p = BOOKFX.m.getWorldPosition(V3(0, 0, 0));
@@ -3420,138 +3414,10 @@ window.AIWorld.onFrame.push((t, dt) => {
 });
 controls.addEventListener('start', () => { CAMG.goal = null; CAMG.save = null; CAMG.back = 0; CAMG.ending = false; });   // you grab the camera: it is yours
 
-// ---------------------------------------------------------------- 7c. hologram teacher
-const HOLO = { slide: 0, ripples: [], spinBoost: 0, grow: 1, growTo: 1, glowStep: 0, panel: null, cv: null, tex: null, beam: null, model: null, modelName: '', on: false, k: 0, title: '', steps: [], step: -1, run: 0, pos: V3(0, 0, 0) };
-{
-  HOLO.cv = document.createElement('canvas'); HOLO.cv.width = 1024; HOLO.cv.height = 640;
-  HOLO.tex = new THREE.CanvasTexture(HOLO.cv);
-  HOLO.panel = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.06), new THREE.MeshBasicMaterial({ map: HOLO.tex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-  HOLO.panel.visible = false; HOLO.panel.renderOrder = 10; scene.add(HOLO.panel);
-  HOLO.beam = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0x0891b2, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-  HOLO.beam.visible = false; scene.add(HOLO.beam);
-}
-function drawHolo(t) {
-  const c = HOLO.cv.getContext('2d'), W = 1024, H = 640;
-  c.clearRect(0, 0, W, H);
-  c.fillStyle = 'rgba(6,18,42,0.86)'; c.fillRect(10, 10, W - 20, H - 20);
-  c.strokeStyle = '#22d3ee'; c.lineWidth = 4; c.shadowColor = '#22d3ee'; c.shadowBlur = 18; c.strokeRect(16, 16, W - 32, H - 32);
-  c.lineWidth = 10; for (const [x, y, dx, dy] of [[16, 16, 1, 1], [W - 16, 16, -1, 1], [16, H - 16, 1, -1], [W - 16, H - 16, -1, -1]]) { c.beginPath(); c.moveTo(x, y + 60 * dy); c.lineTo(x, y); c.lineTo(x + 60 * dx, y); c.stroke(); }
-  c.shadowBlur = 14; c.fillStyle = '#a5f3fc'; c.font = 'bold 54px Segoe UI, Arial'; c.textBaseline = 'top';
-  c.fillText(wrapLines(c, HOLO.title, W - 100, 1)[0] || '', 50, 42);
-  c.fillStyle = '#22d3ee'; c.fillRect(50, 110, W - 100, 3);
-  const s = HOLO.steps[HOLO.step];
-  if (s) { c.save(); c.globalAlpha = 1 - Math.min(1, Math.abs(HOLO.slide) * 1.6); c.translate(HOLO.slide * W * 0.6, 0);   // page slides when she swipes
-    c.fillStyle = '#ecfeff'; c.font = '40px Segoe UI, Arial'; wrapLines(c, s, W - 110, 8).forEach((l, i) => c.fillText(l, 54, 140 + i * 52)); c.restore(); }
-  for (const r of HOLO.ripples) { const a = 1 - r.age / 0.9; if (a <= 0) continue;   // ripples where her finger touched
-    c.strokeStyle = 'rgba(240,171,252,' + a + ')'; c.lineWidth = 6; c.beginPath(); c.arc(r.x * W, r.y * H, 20 + r.age * 160, 0, 6.3); c.stroke();
-    c.fillStyle = 'rgba(255,255,255,' + a * 0.8 + ')'; c.beginPath(); c.arc(r.x * W, r.y * H, 10 * a, 0, 6.3); c.fill(); }
-  c.shadowBlur = 0;
-  HOLO.steps.forEach((_, i) => { c.fillStyle = i === HOLO.step ? '#f0abfc' : 'rgba(165,243,252,.35)'; c.beginPath(); c.arc(W / 2 - (HOLO.steps.length - 1) * 18 + i * 36, H - 48, i === HOLO.step ? 10 : 7, 0, 6.3); c.fill(); });
-  c.fillStyle = 'rgba(165,243,252,0.06)'; for (let y = (t * 80) % 8; y < H; y += 8) c.fillRect(10, y, W - 20, 2);   // scan lines
-  HOLO.tex.needsUpdate = true;
-}
-// glowing wireframe models she can build next to the screen (fixed recipes, no AI code is run)
-const neon = (c, o) => new THREE.MeshBasicMaterial({ color: c, wireframe: true, transparent: true, opacity: o || 0.95, depthWrite: false });
-const neonLine = (c) => new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: 0.95, depthWrite: false });
-function ring(r, c) { const pts = []; for (let i = 0; i <= 64; i++) { const a = i / 64 * Math.PI * 2; pts.push(V3(Math.cos(a) * r, 0, Math.sin(a) * r)); } return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), neonLine(c)); }
-const HOLO_BUILDS = {
-  atom() { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 1), neon(0xc026d3)));
-    for (let i = 0; i < 3; i++) { const o = new THREE.Group(); o.rotation.set(i * 1.05, i * 0.6, 0); o.add(ring(0.32, 0x0891b2)); const e = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfde047 })); e.userData.spin = { r: 0.32, sp: 2 + i }; o.add(e); g.add(o); }
-    g.userData.tick = (t) => g.traverse(o => { if (o.userData.spin) { const s = o.userData.spin; o.position.set(Math.cos(t * s.sp) * s.r, 0, Math.sin(t * s.sp) * s.r); } }); return g; },
-  solar() { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 1), neon(0xfde047)));
-    [[0.2, 0x0891b2, 2.2], [0.3, 0x60a5fa, 1.4], [0.42, 0xc026d3, 0.9]].forEach(([r, c, sp]) => { g.add(ring(r, c)); const p = new THREE.Mesh(new THREE.IcosahedronGeometry(0.035, 0), neon(c)); p.userData.spin = { r, sp }; g.add(p); });
-    g.rotation.x = 0.45; g.userData.tick = (t) => g.children.forEach(o => { if (o.userData.spin) { const s = o.userData.spin; o.position.set(Math.cos(t * s.sp) * s.r, 0, Math.sin(t * s.sp) * s.r); } }); return g; },
-  globe() { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.SphereGeometry(0.3, 18, 12), neon(0x0891b2, 0.6))); g.userData.tick = (t) => { g.rotation.y = t * 0.6; }; return g; },
-  dna() { const g = new THREE.Group(); for (let i = 0; i < 18; i++) { const y = -0.4 + i * 0.047, a = i * 0.6;
-      const p1 = V3(Math.cos(a) * 0.13, y, Math.sin(a) * 0.13), p2 = V3(-p1.x, y, -p1.z);
-      for (const [p, c] of [[p1, 0x0891b2], [p2, 0xc026d3]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), new THREE.MeshBasicMaterial({ color: c })); s.position.copy(p); g.add(s); }
-      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([p1, p2]), neonLine(0xa5f3fc))); }
-    g.userData.tick = (t) => { g.rotation.y = t * 0.8; }; return g; },
-  wave() { const g = new THREE.Group(), n = 80, geo = new THREE.BufferGeometry().setFromPoints(Array.from({ length: n }, (_, i) => V3(-0.45 + i / (n - 1) * 0.9, 0, 0)));
-    const line = new THREE.Line(geo, neonLine(0x0891b2)); g.add(line); g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V3(-0.45, 0, 0), V3(0.45, 0, 0)]), neonLine(0x334155)));
-    g.userData.tick = (t) => { const p = geo.attributes.position; for (let i = 0; i < n; i++) p.setY(i, 0.15 * Math.sin(i * 0.35 - t * 4)); p.needsUpdate = true; }; return g; },
-  gears() { const g = new THREE.Group(); const gear = (r, teeth, c) => { const o = new THREE.Group(); o.add(new THREE.Mesh(new THREE.TorusGeometry(r, 0.02, 6, 32), neon(c)));
-      for (let i = 0; i < teeth; i++) { const a = i / teeth * Math.PI * 2, b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.03), neon(c)); b.position.set(Math.cos(a) * (r + 0.035), Math.sin(a) * (r + 0.035), 0); b.rotation.z = a; o.add(b); } return o; };
-    const a = gear(0.17, 12, 0x0891b2), b = gear(0.11, 8, 0xc026d3); a.position.x = -0.12; b.position.set(0.18, 0.08, 0); g.add(a, b);
-    g.userData.tick = (t) => { a.rotation.z = t; b.rotation.z = -t * 12 / 8 + 0.2; }; return g; },
-  chart() { const g = new THREE.Group(), bars = [];
-    [0.35, 0.55, 0.45, 0.75, 0.9].forEach((h, i) => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1, 0.1), neon([0x0891b2, 0x60a5fa, 0xa78bfa, 0xc026d3, 0xfde047][i])); b.position.x = -0.3 + i * 0.15; b.userData.h = h; g.add(b); bars.push(b); });
-    g.userData.tick = (t, age) => bars.forEach((b, i) => { const h = b.userData.h * clamp01(age * 0.8 - i * 0.15) + 0.001; b.scale.y = h * 0.6; b.position.y = -0.3 + h * 0.3; }); return g; },
-  network() { const g = new THREE.Group(), pts = [];
-    for (let i = 0; i < 12; i++) { const p = V3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.7); pts.push(p); const s = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), new THREE.MeshBasicMaterial({ color: i % 3 ? 0x0891b2 : 0xc026d3 })); s.position.copy(p); g.add(s); }
-    for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) if (pts[i].distanceTo(pts[j]) < 0.38) g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([pts[i], pts[j]]), neonLine(0x67e8f9)));
-    g.userData.tick = (t) => { g.rotation.y = t * 0.5; }; return g; },
-  heart() { const sh = new THREE.Shape(); sh.moveTo(0, -0.18); sh.bezierCurveTo(-0.32, 0.05, -0.15, 0.3, 0, 0.12); sh.bezierCurveTo(0.15, 0.3, 0.32, 0.05, 0, -0.18);
-    const g = new THREE.Group(), m = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.08, bevelEnabled: false }), neon(0xf472b6)); m.position.z = -0.04; g.add(m);
-    g.userData.tick = (t) => { const s = 1 + 0.12 * Math.max(0, Math.sin(t * 7)); g.scale.setScalar(s); g.rotation.y = Math.sin(t) * 0.5; }; return g; },
-  rocket() { const g = new THREE.Group(); const body = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.36, 12), neon(0x0891b2)); g.add(body);
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.14, 12), neon(0xc026d3)); nose.position.y = 0.25; g.add(nose);
-    for (let i = 0; i < 3; i++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.1, 0.08), neon(0xfde047)); const a = i / 3 * Math.PI * 2; f.position.set(Math.cos(a) * 0.08, -0.15, Math.sin(a) * 0.08); f.rotation.y = -a; g.add(f); }
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 10), new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending })); flame.rotation.x = Math.PI; flame.position.y = -0.27; g.add(flame);
-    g.userData.tick = (t) => { g.position.y = 0.04 * Math.sin(t * 3); flame.scale.y = 0.8 + 0.4 * Math.random(); g.rotation.y = t * 0.7; }; return g; },
-  cube() { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 0), neon(0x0891b2))); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), neon(0xc026d3)));
-    g.userData.tick = (t) => { g.rotation.set(t * 0.4, t * 0.7, 0); }; return g; }
-};
-const BUILD_WORDS = [
-  ['atom', /atom|electron|proton|neutron|chemistr|molecul|element|nuclear/], ['solar', /solar|planet|orbit|sun\b|moon|space|galax|star\b|stars/], ['globe', /earth|globe|world|weather|climate|country|map|season/],
-  ['dna', /dna|gene|cell|biolog|evolution|body|virus|bacteri/], ['wave', /wave|sound|light|radio|music|wifi|signal|rainbow|color|frequency/], ['gears', /engine|machine|car\b|motor|gear|how .* works?|mechan|robot/],
-  ['chart', /money|price|market|stock|sale|business|econom|tax|profit|interest|inflation|bank|budget|grow/], ['network', /internet|network|ai\b|artificial|brain|computer|neural|code|program|app\b|website/],
-  ['heart', /heart|love|blood|feel|emotion/], ['rocket', /rocket|fly|plane|gravity|launch|nasa/]
-];
-function buildFor(topic) { const q = norm(topic); for (const [name, re] of BUILD_WORDS) if (re.test(q)) return name; return 'cube'; }
-function holoPlace() {   // screen to her right (as you see her), model to her left, both facing the camera
-  girl.updateMatrixWorld(true);
-  const toCam = V3(camera.position.x - girl.position.x, 0, camera.position.z - girl.position.z).normalize();
-  const right = V3(-toCam.z, 0, toCam.x).multiplyScalar(-1);   // camera-right (camera looking at -z: +x)
-  HOLO.pos.copy(girl.position).addScaledVector(right, 1.25).addScaledVector(toCam, 0.25); HOLO.pos.y = 1.55;
-  HOLO.modelPos = girl.position.clone().addScaledVector(right, -0.9).addScaledVector(toCam, 0.3); HOLO.modelPos.y = 1.25;
-}
-function setHoloModel(name) {
-  if (HOLO.model) { scene.remove(HOLO.model); HOLO.model = null; }
-  if (!name || !HOLO_BUILDS[name]) return;
-  HOLO.model = HOLO_BUILDS[name](); HOLO.model.userData.age = 0; HOLO.modelName = name;
-  const base = new THREE.Group(); base.add(HOLO.model);
-  const pad = ring(0.3, 0x0891b2); pad.position.y = -0.42; base.add(pad);
-  base.position.copy(HOLO.modelPos); base.scale.setScalar(0.01); base.userData.isHoloModel = true;
-  HOLO.modelBase = base; scene.add(base);
-}
-function holoOpen(title, build) {
-  holoPlace(); HOLO.title = title; HOLO.steps = []; HOLO.step = -1; HOLO.on = true; HOLO.k = 0;
-  HOLO.panel.visible = true; HOLO.beam.visible = true; drawHolo(0);
-  if (HOLO.modelBase) scene.remove(HOLO.modelBase);
-  setHoloModel(build || buildFor(title));
-  sfxSafe('pop'); setTimeout(() => sfxSafe('pop'), 120);
-}
-function holoClose() {
-  HOLO.on = false; HOLO.run++;
-  setTimeout(() => { if (HOLO.on) return; HOLO.panel.visible = false; HOLO.beam.visible = false; if (HOLO.modelBase) { scene.remove(HOLO.modelBase); HOLO.modelBase = null; HOLO.model = null; } }, 450);
-}
+// ---------------------------------------------------------------- 7c. lessons (shown on her TV, see the TV section)
+// The old wrist hologram, neon answer card and their hand moves were removed (Imran, 26 Nov). These names stay
+// because the TV section fills them in and older commands still call them.
 function sfxSafe(name) { try { if (typeof sfx === 'function') sfx(name); } catch (e) {} }
-window.AIWorld.onFrame.push((t, dt) => {
-  if (!HOLO.panel.visible) return;
-  HOLO.k = clamp01(HOLO.k + (HOLO.on ? dt * 2.5 : -dt * 3));
-  const flick = HOLO.k < 1 ? (Math.random() < 0.3 ? 0.3 : 1) : 1;
-  const wristP = bones.handL ? bones.handL.getWorldPosition(V3(0, 0, 0)) : HOLO.pos;
-  HOLO.panel.position.lerpVectors(wristP, HOLO.pos, ease(HOLO.k)); HOLO.panel.position.y += 0.03 * Math.sin(t * 1.5) * HOLO.k;
-  HOLO.panel.lookAt(camera.position.x, HOLO.panel.position.y, camera.position.z);
-  HOLO.panel.scale.set(1, Math.max(0.01, ease(HOLO.k)), 1); HOLO.panel.material.opacity = flick * (0.85 + 0.15 * Math.sin(t * 13));
-  for (const r of HOLO.ripples) r.age += dt; HOLO.ripples = HOLO.ripples.filter(r => r.age < 0.9);
-  drawHolo(t);
-  // beam from her left wrist to the screen
-  const wrist = bones.handL ? bones.handL.getWorldPosition(V3(0, 0, 0)) : girl.position.clone().setY(1.1);
-  const mid = wrist.clone().lerp(HOLO.panel.position, 0.5), len = wrist.distanceTo(HOLO.panel.position);
-  HOLO.beam.position.copy(mid); HOLO.beam.scale.set(0.9 * HOLO.k, len, 0.55 * HOLO.k);
-  HOLO.beam.quaternion.setFromUnitVectors(V3(0, -1, 0), HOLO.panel.position.clone().sub(wrist).normalize());
-  HOLO.beam.material.opacity = 0.1 * HOLO.k * flick;
-  if (HOLO.modelBase) {
-    const b = HOLO.modelBase, age = (HOLO.model.userData.age += dt);
-    b.scale.setScalar(Math.max(0.01, ease(clamp01(age * 1.2)) * (HOLO.on ? 1 : HOLO.k)));
-    b.position.y = HOLO.modelPos.y + 0.02 * Math.sin(t * 2);
-    if (HOLO.model.userData.tick) HOLO.model.userData.tick(t, age);
-    HOLO.spinBoost *= Math.exp(-dt * 1.2); HOLO.model.rotation.y += HOLO.spinBoost * dt;   // she spun it
-    HOLO.grow += (HOLO.growTo - HOLO.grow) * (1 - Math.exp(-dt * 4)); HOLO.model.scale.setScalar(HOLO.grow);
-  }
-});
 // built-in lessons when no brain is connected (short, simple, true)
 const HOLO_LESSONS = {
   atom: ['Everything is made of tiny atoms.', 'In the middle is the nucleus: protons and neutrons.', 'Electrons zoom around it in clouds.', 'Atoms join together to make molecules, like water.'],
@@ -3578,153 +3444,15 @@ async function askBrainSteps(topic) {
     const steps = splitSteps(j.response); return steps.length ? steps : null;
   } catch (e) { return null; }
 }
-async function holoExplain(topic, given) {
-  topic = String(topic || '').trim().replace(/[?.!]+$/, '');
-  const my = ++HOLO.run;
-  window.AIWorld.stop();
-  const title = topic.charAt(0).toUpperCase() + topic.slice(1);
-  sayMain(pick(["Hold on, let me pull it up.", 'Okay, visual mode.', 'Watch this.', 'Screen time.']));
-  window.AIWorld.act([{ walk: 'center' }, { face: 'camera' }, { _kind: 'holotap', _dur: 1.5 }]);
-  const stepsP = given ? Promise.resolve(given.steps) : askBrainSteps(topic);
-  await waitS(0.3); await waitStill(15); await waitS(1.0);
-  if (my !== HOLO.run) return;
-  holoOpen(given && given.title || title, given && given.build);
-  let steps = await stepsP;
-  if (!steps || !steps.length) steps = lessonFor(topic);
-  if (!steps) steps = ["I don't have a lesson for this yet.", 'Connect my brain and I can explain anything.', 'Start me with run_girl_room.bat.'];
-  if (my !== HOLO.run) return;
-  HOLO.steps = steps; HOLO.step = 0;
-  window.AIWorld.act([{ _kind: 'holotouch', _target: 'panel', _x: 0.0, _y: 0.05, _dur: 1.2 }]);   // tap the screen to start
-  await waitS(1.0);
-  for (let i = 0; i < steps.length; i++) {
-    if (my !== HOLO.run) return;
-    if (i > 0) { window.AIWorld.act([{ _kind: 'holoswipe', _target: 'panel', _next: i, _dur: 1.1 }]); await waitS(0.7); }
-    if (i === 1 && HOLO.modelBase) window.AIWorld.act([{ _kind: 'holospin', _target: 'model', _dur: 2.6 }]);   // grab the 3D model and turn it
-    else window.AIWorld.act([{ _kind: 'holotouch', _target: 'panel', _x: -0.35 + 0.25 * (i % 3), _y: 0.1 - 0.12 * (i % 2), _dur: 1.3 }, { point: { x: HOLO.pos.x, y: HOLO.pos.y, z: HOLO.pos.z }, time: 1.2 }]);
-    await sayMain(steps[i]); await waitS(0.5);
-  }
-  if (my === HOLO.run && HOLO.modelBase) window.AIWorld.act([{ _kind: 'holospin', _target: 'model', _dur: 2.0 }]);   // one last spin
-  if (my !== HOLO.run) return;
-  await sayMain(pick(['Got it?', 'Easy, right?', "That's it. Ask me another one."]));
-  await waitS(4);
-  if (my === HOLO.run) holoClose();
-}
+function holoExplain(topic, given) {}   // replaced by lesson() in the TV section
+function holoClose() {}
+window.AIWorld.answerCard = function () {};   // kept so old calls do not break
 
-// ---------------------------------------------------------------- 7c2. neon answer card from her wrist
-// Ask her a question ("what's the capital of France?", "why is the sky blue") and while she answers,
-// a small neon card shoots out of her wrist and floats beside her head with your question and her answer.
-// It slides back into her wrist when she is done. AIWorld.answerCard("question", "answer") shows one by hand.
-const QWORDS = /^(what|whats|what's|why|how|who|whos|who's|when|where|which|can|could|is|are|do|does|did|will|would|should|tell me|explain)\b/;
-function isQuestion(text) { const t = String(text || '').trim().toLowerCase(); return /\?\s*$/.test(t) || QWORDS.test(t.replace(/^((hey|hi|ok|okay|so|please|mia)[, ]+)+/, '')); }
-const CARD = { mesh: null, cv: null, tex: null, k: 0, on: false, until: 0, q: '', a: '', pos: V3(0, 0, 0), run: 0 };
-{
-  CARD.cv = document.createElement('canvas'); CARD.cv.width = 768; CARD.cv.height = 480; CARD.tex = new THREE.CanvasTexture(CARD.cv);
-  CARD.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.875), new THREE.MeshBasicMaterial({ map: CARD.tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
-  CARD.mesh.visible = false; CARD.mesh.renderOrder = 11; scene.add(CARD.mesh);
-  CARD.beam = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xff4fb0, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-  CARD.beam.visible = false; scene.add(CARD.beam);
-}
-function drawCard(t) {
-  const c = CARD.cv.getContext('2d'), W = 768, H = 480;
-  c.clearRect(0, 0, W, H);
-  c.fillStyle = 'rgba(30,8,40,0.86)'; c.beginPath(); c.roundRect ? c.roundRect(10, 10, W - 20, H - 20, 26) : c.rect(10, 10, W - 20, H - 20); c.fill();
-  c.shadowColor = '#ff4fb0'; c.shadowBlur = 20; c.strokeStyle = '#ff7ac8'; c.lineWidth = 5; c.stroke();
-  c.shadowColor = '#22d3ee'; c.shadowBlur = 12; c.fillStyle = '#a5f3fc'; c.font = 'bold 30px Segoe UI, Arial'; c.textBaseline = 'top';
-  const q = wrapLines(c, 'Q: ' + CARD.q, W - 80, 2); q.forEach((l, i) => c.fillText(l, 40, 36 + i * 36));
-  const y0 = 46 + q.length * 36; c.fillStyle = '#ff7ac8'; c.shadowBlur = 0; c.fillRect(40, y0, W - 80, 3);
-  c.shadowColor = '#ff4fb0'; c.shadowBlur = 8; c.fillStyle = '#fff1f8'; c.font = '30px Segoe UI, Arial';
-  const shown = CARD.a.slice(0, Math.floor(Math.max(0, (performance.now() - CARD.start) / 1000) * 45));   // types itself out
-  wrapLines(c, shown, W - 80, Math.floor((H - y0 - 40) / 38)).forEach((l, i) => c.fillText(l, 40, y0 + 18 + i * 38));
-  c.shadowBlur = 0; c.fillStyle = 'rgba(255,122,200,0.07)'; for (let y = (t * 60) % 6; y < H; y += 6) c.fillRect(10, y, W - 20, 2);
-  CARD.tex.needsUpdate = true;
-}
-function answerCard(question, answer) {
-  if (HOLO.on) return;   // the big hologram lesson is already up
-  CARD.q = String(question).trim().replace(/\s+/g, ' ').slice(0, 120); CARD.a = String(answer).trim().replace(/\s+/g, ' ').slice(0, 320);
-  CARD.on = true; CARD.start = performance.now(); CARD.until = performance.now() + Math.max(6000, CARD.a.split(' ').length * 420 + 3500);
-  CARD.mesh.visible = true; CARD.beam.visible = true; sfxSafe('pop');
-  if (!act.cur && !act.queue.length && !act.walking) window.AIWorld.act([{ _kind: 'holotap', _dur: 0.9 }, { _kind: 'holotouch', _target: 'card', _x: 0.3, _y: 0.0, _dur: 1.1 }]);
-}
-window.AIWorld.onFrame.push((t, dt) => {
-  if (!CARD.mesh.visible) return;
-  if (CARD.on && performance.now() > CARD.until && !FX.talking && !TALK.main) CARD.on = false;
-  CARD.k = clamp01(CARD.k + (CARD.on ? dt * 2.2 : -dt * 2.6));
-  if (!CARD.on && CARD.k <= 0) { CARD.mesh.visible = false; CARD.beam.visible = false; return; }
-  girl.updateMatrixWorld(true);
-  const toCam = V3(camera.position.x - girl.position.x, 0, camera.position.z - girl.position.z).normalize(), right = V3(toCam.z, 0, -toCam.x);
-  const head = bones.spine006 ? bones.spine006.getWorldPosition(V3(0, 0, 0)) : girl.position.clone().setY(1.6);
-  CARD.pos.copy(head).addScaledVector(right, 0.85).addScaledVector(toCam, 0.2); CARD.pos.y += 0.05;
-  const wrist = bones.handL ? bones.handL.getWorldPosition(V3(0, 0, 0)) : girl.position.clone().setY(1.0);
-  const e = ease(CARD.k);
-  CARD.mesh.position.lerpVectors(wrist, CARD.pos, e); CARD.mesh.position.y += 0.02 * Math.sin(t * 2) * e;
-  CARD.mesh.scale.setScalar(Math.max(0.02, e)); CARD.mesh.lookAt(camera.position);
-  CARD.mesh.material.opacity = (CARD.k < 1 && Math.random() < 0.2 ? 0.4 : 1) * (0.9 + 0.1 * Math.sin(t * 11));
-  if (CARD.flash) { CARD.flash = Math.max(0, CARD.flash - dt * 2.5); CARD.mesh.scale.multiplyScalar(1 + 0.06 * CARD.flash); }
-  drawCard(t);
-  const len = wrist.distanceTo(CARD.mesh.position);
-  CARD.beam.position.copy(wrist).lerp(CARD.mesh.position, 0.5); CARD.beam.scale.set(0.6 * e, Math.max(0.01, len), 0.4 * e);
-  CARD.beam.quaternion.setFromUnitVectors(V3(0, -1, 0), CARD.mesh.position.clone().sub(wrist).normalize()); CARD.beam.material.opacity = 0.1 * e;
-});
-window.AIWorld.answerCard = answerCard;
-
-// ---------------------------------------------------------------- 7c3. her hands on the hologram
-// holotouch: reach out and tap the screen (or the answer card), a ripple spreads where her finger lands
-// holoswipe: sweep her hand across the screen, the page slides away and the next one slides in
-// holospin:  reach into the 3D model, turn it with her hand, it grows bigger while she holds it
-function reachArm(world, w, side) {   // aim the arm on the target's side (or the side given) at a world point
-  const p = world.clone().sub(girl.position); p.applyQuaternion(girl.quaternion.clone().invert()); p.y -= 1.35;
-  const left = side ? side === 'L' : (p.x * SIDE_L > 0);
-  const d = p.normalize(), up = left ? bones.upper_armL : bones.upper_armR, fo = left ? bones.forearmL : bones.forearmR, ha = left ? bones.handL : bones.handR;
-  if (!up || !fo || !ha) return null;
-  aimLocal(up, fo, V3(d.x, d.y, d.z), w); aimLocal(fo, ha, V3(d.x, d.y + 0.05, d.z), w);
-  return left ? 'L' : 'R';
-}
-function holoTarget(a) {
-  if (a._target === 'card') return CARD.mesh.visible ? CARD.mesh : null;
-  if (a._target === 'model') return HOLO.modelBase || null;
-  return HOLO.panel.visible ? HOLO.panel : null;
-}
-function holoHands(a, T, k, t) {
-  const obj = holoTarget(a); if (!obj) return;
-  const D = a._dur, w = ease(k(0, 0.3)) * (1 - ease(k(D - 0.3, D)));
-  obj.updateMatrixWorld(true);
-  if (a._kind === 'holotouch') {
-    const lx = a._x !== undefined ? a._x : 0.15, ly = a._y !== undefined ? a._y : -0.05;
-    const push = Math.max(0, Math.sin(clamp01((T - 0.35) / 0.4) * Math.PI)) * 0.06;
-    const pt = obj.localToWorld(V3(lx, ly, -push));
-    reachArm(pt, w);
-    if (T > 0.5 && !a._hit) { a._hit = true; sfxSafe('pop');
-      if (obj === HOLO.panel) HOLO.ripples.push({ x: lx / 1.7 + 0.5, y: 0.5 - ly / 1.06, age: 0 });
-      else if (obj === CARD.mesh) CARD.flash = 1; }
-  } else if (a._kind === 'holoswipe') {   // sweep from the far edge toward her, the page follows the hand
-    const u = ease(k(0.25, D - 0.3));
-    const pt = obj.localToWorld(V3(0.55 - 1.1 * u, -0.05 + 0.08 * Math.sin(u * Math.PI), 0.04));
-    reachArm(pt, w);
-    HOLO.slide = u < 0.5 ? -u * 2 : (1 - u) * 2;   // old page slides out, new one slides in
-    if (u >= 0.5 && a._next !== undefined) { HOLO.step = a._next; a._next = undefined; sfxSafe('pop'); }
-    if (T >= D - 0.05) HOLO.slide = 0;
-  } else if (a._kind === 'holospin') {   // hand in the model, turning it, the model grows while held
-    const u = k(0.3, D - 0.35), ang = u * Math.PI * 1.5;
-    const c = obj.getWorldPosition(V3(0, 0, 0)), pt = c.clone().add(V3(Math.cos(ang) * 0.18, 0.05 + Math.sin(ang) * 0.06, 0.12));
-    reachArm(pt, w);
-    HOLO.growTo = T < D - 0.4 ? 1.45 : 1; if (T > 0.3 && T < D - 0.35) HOLO.spinBoost = Math.max(HOLO.spinBoost, 5);
-    face({ mouthSmileLeft: 0.4, mouthSmileRight: 0.4 });
-  }
-}
-
-// ---------------------------------------------------------------- 7d. her wrist tap + book pull moves
+// ---------------------------------------------------------------- 7d. book pull move
 window.AIWorld.onFrame.push((t, dt) => {
   const a = act.cur; if (!loaded || !a) return;
   const T = act.t, k = (s, e) => clamp01((T - s) / (e - s));
-  if (a._kind === 'holoswipe' || a._kind === 'holotouch' || a._kind === 'holospin') { holoHands(a, T, k, t); }
-  else if (a._kind === 'holotap') {   // left forearm up in front, right index taps the wrist twice
-    const u = ease(k(0, 0.35)) * (1 - ease(k(a._dur - 0.25, a._dur)));
-    aimLocal(bones.upper_armL, bones.forearmL, V3(SIDE_L * 0.25, -0.75, 0.55), u); aimLocal(bones.forearmL, bones.handL, V3(SIDE_L * -0.55, 0.35, 0.75), u);
-    const tap = 0.12 * Math.max(0, Math.sin(Math.max(0, T - 0.4) * 14)) * (T > 0.4 && T < 1.3 ? 1 : 0);
-    aimLocal(bones.upper_armR, bones.forearmR, V3(SIDE_R * 0.3, -0.7, 0.6), u); aimLocal(bones.forearmR, bones.handR, V3(SIDE_R * -0.85, 0.2 + tap, 0.5), u);
-    if (T > 0.5 && !a._beeped) { a._beeped = true; sfxSafe('pop'); }
-    face({ mouthSmileLeft: 0.3, mouthSmileRight: 0.3 });
-  } else if (a._kind === 'pullbook') {   // reach to the book, pull, then point at the TV while it flies
+  if (a._kind === 'pullbook') {   // reach to the book, pull, then point at the TV while it flies
     const m = a._mesh || (a._mesh = meshOf(a._book));
     if (!a._started) {
       a._started = true; say(pick(['Found it.', 'This one.', 'Ooh, I remember this.']));
@@ -3864,7 +3592,7 @@ function holoHear(text) {
   return false;
 }
 window.AIWorld.shelf = { books: () => SHELF.books.slice(), reload: reloadShelf, add: addToShelf, open: openBook, list: () => window.AIWorld.act([{ walk: 'tv' }, { shelf: 'list' }]) };
-window.AIWorld.holo = { explain: (topic) => holoExplain(topic), show: (o) => holoExplain((o && o.title) || '', o || {}), hide: holoClose, builds: () => Object.keys(HOLO_BUILDS) };
+window.AIWorld.holo = { explain: (topic) => holoExplain(topic), show: (o) => holoExplain((o && o.title) || '', o || {}), hide: holoClose, builds: () => [] };
 window.AIWorld.cozy = (on) => { COZY.group.visible = on !== false; applyMood(on !== false); };
 applyMood(true);
 window.AIWorld.hearHolo = holoHear;
@@ -4379,8 +4107,6 @@ window.addEventListener('resize', () => {
     }
   }
   holoExplain = function (topic, given) { return lesson((given && given.title) || topic); };
-  const _holoClose = holoClose; holoClose = function () { try { _holoClose(); } catch (e) {} };
-  answerCard = function () {};                             // the wrist card is gone (MOSTLY_VISUAL_V1: no text slide for every answer either)
 
   // ---- body actions: {tvx: {...}} shows something on the TV
   const _startTV = startAction;
@@ -4804,6 +4530,11 @@ window.addEventListener('resize', () => {
     note(text) {                                          // TV_AWARE_V1: tell her something without asking for an answer
       if (!(GL.on && GL.ready && GL.ws && GL.ws.readyState === 1)) return false;
       GL.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: String(text).slice(0, 600) }] }], turnComplete: false } }));
+      return true;
+    },
+    aside(text) {                                         // ASIDE_V1: tell her something AND have her answer it now (same way as her greeting)
+      if (!(GL.on && GL.ready && GL.ws && GL.ws.readyState === 1)) return false;
+      GL.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: String(text).slice(0, 600) }] }], turnComplete: true } }));
       return true;
     } };
 })();
