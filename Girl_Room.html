@@ -767,7 +767,7 @@ function faceTick(t, dt) {
 
   // 3. talking
   const v = readVoice();
-  const k1 = 1 - Math.exp(-dt * (v.level > FX.level ? 28 : 11));   // opens fast, closes a bit slower
+  const k1 = 1 - Math.exp(-dt * (v.level > FX.level ? 16 : 8));    // FACE_TALK_V2: softer follow, so the mouth does not chop on every tiny loudness spike
   FX.level += (v.level - FX.level) * k1;
   FX.low += (v.low - FX.low) * k1; FX.high += (v.high - FX.high) * k1;
   FX.levelAvg += (FX.level - FX.levelAvg) * (1 - Math.exp(-dt * 1.5));
@@ -780,16 +780,18 @@ function faceTick(t, dt) {
   FX.talkW += ((t - FX.lastTalkAt < 1.2 ? 1 : 0) - FX.talkW) * (1 - Math.exp(-dt * 3));   // stays "in conversation" through short pauses
   if (wasW < 0.15 && FX.talkW >= 0.15 && Math.random() < 0.7) { FX.glance = 1; FX.glanceY = (Math.random() < 0.5 ? -1 : 1) * (0.08 + 0.06 * Math.random()); }   // starting a thought: glance aside, then back to you
   FX.glance = Math.max(0, FX.glance - dt * 1.4);
-  if (L > 0.01) {
-    // real speech: the jaw opens only a little (about half way at most); the lips make most of the shapes
-    add('jawOpen', 0.42 * Math.pow(L, 0.8));
-    add('mouthLowerDown', 0.18 * L);
-    add('mouthUpperUp', 0.1 * L * (0.4 + FX.high));
-    add('mouthFunnel', 0.35 * L * FX.low);         // "oo / oh" sounds: round lips
-    add('mouthPucker', 0.15 * L * FX.low);
-    add('mouthStretchLeft', 0.25 * L * FX.high);   // "ee / s" sounds: wide lips
-    add('mouthStretchRight', 0.25 * L * FX.high);
-    add('mouthClose', (0.06 * (1 - L) + 0.3 * clamp01((FX.levelAvg - L) * 2.5)) * (FX.talking ? 1 : 0));   // lips touch on quiet dips (b, m, p)
+  const talkMouth = L > 0.01 || FX.talkW > 0.05;
+  if (talkMouth) {
+    // FACE_TALK_V2 (cartoon talk): a soft round opening, never a thin "cut" slit.
+    // removed: mouthClose (made a thin slit with jagged teeth) and mouthStretch (showed clenched teeth)
+    // On this model a small jawOpen (0.05-0.35) shows a flat strip of teeth, a "cut" look.
+    // Only a bigger open (0.45+) with some funnel looks like a round cartoon mouth.
+    // So the mouth goes between closed and round-open, and passes the middle fast.
+    const o = smooth01(clamp01((L - 0.08) / 0.5));
+    add('jawOpen', 0.58 * o);
+    add('mouthFunnel', 0.3 * o + 0.15 * o * FX.low);     // round; a bit more on "oo / oh"
+    add('mouthLowerDown', 0.15 * o);
+    add('mouthPucker', 0.06 * o * FX.low);
   }
   add('browInnerUp', 0.22 * FX.emph); add('browOuterUpLeft', 0.16 * FX.emph); add('browOuterUpRight', 0.16 * FX.emph);
 
@@ -799,13 +801,16 @@ function faceTick(t, dt) {
   let blink = 0;
   if (FX.blinkT >= 0) {
     FX.blinkT += dt;
-    const one = x => x < 0.07 ? x / 0.07 : x < 0.1 ? 1 : Math.max(0, 1 - (x - 0.1) / 0.12);
+    // FACE_TALK_V2: eased blink (close 0.08 s, hold 0.03 s, open 0.14 s) instead of straight-line steps
+    const one = x => x < 0.08 ? smooth01(x / 0.08) : x < 0.11 ? 1 : Math.max(0, 1 - smooth01(clamp01((x - 0.11) / 0.14)));
     blink = one(FX.blinkT);
-    if (FX.blinkDouble && FX.blinkT > 0.24) blink = one(FX.blinkT - 0.24);
-    if (FX.blinkT > (FX.blinkDouble ? 0.48 : 0.24)) FX.blinkT = -1;
+    if (FX.blinkDouble && FX.blinkT > 0.26) blink = one(FX.blinkT - 0.26);
+    if (FX.blinkT > (FX.blinkDouble ? 0.52 : 0.26)) FX.blinkT = -1;
   }
   const squintBlink = Math.max(tgt.eyeSquintLeft || 0, tgt.eyeSquintRight || 0) * 0.25;   // happy / annoyed eyes sit a little more closed
   add('eyeBlinkLeft', blink + squintBlink * 0.5); add('eyeBlinkRight', blink + squintBlink * 0.5);
+  add('eyeSquintLeft', 0.35 * blink); add('eyeSquintRight', 0.35 * blink);   // lower lid helps close the eye
+  add('browDownLeft', 0.08 * blink); add('browDownRight', 0.08 * blink);     // brows dip a little in a real blink
 
   // 4. a clumsy move overrides the keys it sets
   if (FX.action) {
@@ -821,9 +826,9 @@ function faceTick(t, dt) {
   for (const k of ALL_FACE) {
     const target = clamp01(tgt[k] || 0);
     const fast = k === 'eyeBlinkLeft' || k === 'eyeBlinkRight' || FX.action;
-    const mouth = L > 0.01 && /^(jaw|mouth)/.test(k);
+    const mouth = talkMouth && /^(jaw|mouth)/.test(k);
     const c = FX.cur[k] || 0;
-    const rate = mouth ? (target > c ? 26 : 16) : (clip && clip.used.has(k) ? 20 : 7);   // mouth: quick but smooth (no puppet snapping); a face clip moves quickly
+    const rate = mouth ? (target > c ? 20 : 13) : (clip && clip.used.has(k) ? 20 : 7);   // mouth: quick but smooth (no puppet snapping); a face clip moves quickly
     FX.cur[k] = fast ? target : c + (target - c) * (1 - Math.exp(-dt * rate));
     setMorph(k, FX.cur[k]);
   }
@@ -1494,6 +1499,63 @@ function smoothClips(clips) {
   return clips;
 }
 fetch('moves.json').then(r => r.json()).then(j => { MOCAP.clips = smoothClips(j.clips); if (loaded) prepareMocap(); }).catch(e => console.warn('moves.json not loaded — hand-made moves only', e));
+// MIXAMO_MOTIONS_V1 (Imran, 30 Nov): hundreds of real studio motions from Mixamo (idle, talk, gestures, emotions, dance),
+// one small file each in mixamo_motions/, listed in mixamo_motions/index.json (name, kind, seconds).
+// While she stands idle (no walk, talk, wave or action), every 8-20 s she plays one at random, once, then eases back
+// to idle. Body + finger bones only: the face and mouth are never touched.
+//   AIWorld.motions()            -> { on, count, playing }
+//   AIWorld.motions(false|true)  -> turn the random idle motions off / on
+//   AIWorld.playMotion('Waving') -> play the first motion whose name contains that text, right now
+const MIXLIB = { list: [], on: true, next: 0, cur: null, used: [], loading: false };
+fetch('mixamo_motions/index.json').then(r => r.json()).then(j => { MIXLIB.list = (j.clips || []).filter(c => !c.loop); console.log('mixamo motions:', MIXLIB.list.length); }).catch(() => console.warn('mixamo_motions/index.json not loaded'));
+function mixLoad(c, t) {
+  MIXLIB.loading = true;
+  return fetch('mixamo_motions/' + c.file).then(r => r.json()).then(clip => {
+    MIXLIB.loading = false; MIXLIB.used.push(c.file); if (MIXLIB.used.length > 60) MIXLIB.used.shift();
+    if (Array.isArray(clip.hipXZ)) for (let i = 0; i < clip.hipXZ.length; i++) clip.hipXZ[i] *= 0.4;   // less travel: stays where she stands
+    MOCAP.clips.mix = clip;
+    if (!MOCAP.layers.mix) MOCAP.layers.mix = { t: 0, w: 0, speed: 1 };
+    MOCAP.layers.mix.t = 0; MIXLIB.cur = c;
+  }).catch(() => { MIXLIB.loading = false; MIXLIB.next = t + 20; });
+}
+// Only start a motion when there is open floor around her (about 1 m: arms and steps must not go into the
+// table, sofa, TV stand, stairs, walls ...). Uses the same furniture list as her walking.
+function roomForMotion() { return roomAt(girl.position.x, girl.position.z); }
+function roomAt(x, z) {
+  if (cellBlocked(x, z)) return false;
+  for (let k = 0; k < 12; k++) { const an = k * Math.PI / 6; if (cellBlocked(x + Math.sin(an) * 0.6, z + Math.cos(an) * 0.6)) return false; }
+  return true;
+}
+function openSpotNear() {                                      // nearest point (up to 2.5 m away) with open floor all around
+  const x = girl.position.x, z = girl.position.z;
+  for (let r = 0.4; r <= 2.5; r += 0.2) for (let k = 0; k < 16; k++) {
+    const an = k * Math.PI / 8, px = x + Math.sin(an) * r, pz = z + Math.cos(an) * r;
+    if (roomAt(px, pz)) return { x: px, z: pz };
+  }
+  return null;
+}
+function mixTick(t, idleNow) {
+  if (!MOCAP.ready || !MIXLIB.list.length) return false;
+  const L = MOCAP.layers.mix;
+  if (MIXLIB.cur && L) {                                   // playing: stop near the end, or at once if she has to do something else
+    if (!idleNow || L.t >= MOCAP.clips.mix.duration - 0.4) { MIXLIB.cur = null; MIXLIB.next = t + 8 + Math.random() * 12; return false; }
+    return true;
+  }
+  if (!MIXLIB.on) return false;
+  if (!idleNow) { MIXLIB.next = Math.max(MIXLIB.next, t + 6); return false; }
+  if (!MIXLIB.next) MIXLIB.next = t + 8 + Math.random() * 8;
+  if (t < MIXLIB.next || MIXLIB.loading) return false;
+  if (!roomForMotion()) {                                       // too close to furniture: step to the nearest open spot first
+    const sp = (!MIXLIB.stepT || t - MIXLIB.stepT > 25) && openSpotNear();
+    if (sp) { MIXLIB.stepT = t; window.AIWorld.act([{ walk: { x: sp.x, z: sp.z } }, { face: 'camera' }]); }
+    MIXLIB.next = t + 4; return false;
+  }
+  const fresh = MIXLIB.list.filter(c => !MIXLIB.used.includes(c.file));
+  const pool = fresh.length ? fresh : MIXLIB.list;
+  mixLoad(pool[Math.floor(Math.random() * pool.length)], t);
+  MIXLIB.next = t + 1e9;
+  return false;
+}
 const gl = (obj) => girl.quaternion.clone().invert().multiply(obj.getWorldQuaternion(new THREE.Quaternion()));
 function captureTPose() {
   girl.updateMatrixWorld(true);
@@ -1579,6 +1641,7 @@ function mocapTick(t, dt) {
   else if (turning) { want = 'walking'; speed = 0.85; }            // small steps while she turns on the spot
   else if (act.waving > 0) want = 'waving';
   else if (FX.talkW > 0.3) want = 'talking';          // stays on through the short pauses between sentences
+  if (mixTick(t, want === 'idle' && !a)) want = 'mix';   // MIXAMO_MOTIONS_V1: a Mixamo motion while she stands idle
   if (want !== 'talking') MOCAP.talkOn = false;
   for (const k in MOCAP.layers) {
     const L = MOCAP.layers[k];
@@ -1656,6 +1719,8 @@ window.AIWorld = {
   talking: () => FX.talking || FX.level > 0.05,
   get moodStrength() { return MOOD_STRENGTH; }, set moodStrength(v) { MOOD_STRENGTH = Math.max(0, +v || 0); },
   reply: handleReply,         // AIWorld.reply({response, emotion:'amused', animation:'wave' | actions:[...], audio: blob})
+  motions(on) { if (on !== undefined) MIXLIB.on = !!on; return { on: MIXLIB.on, count: MIXLIB.list.length, playing: MIXLIB.cur && MIXLIB.cur.name }; },
+  playMotion(name) { if (!roomForMotion()) return 'no room here (furniture too close)'; const q = String(name || '').toLowerCase(); const c = MIXLIB.list.find(x => (x.name + ' ' + (x.desc || '')).toLowerCase().includes(q)); if (c) mixLoad(c, 0); return c ? c.name : null; },
   onFrame: []                 // push functions (t, dt) => {...} to run every frame
 };
 // FACE_CLIPS_V1: ?faces=1 shows a button for every face motion (bottom left), to try them
