@@ -5581,6 +5581,28 @@ window.addEventListener('resize', () => {
 })();
 </script>
 <script src="phone/phone_ui.js"></script>
-<script>setTimeout(() => document.body.classList.add('ui-ready'), 3000);   // NO_FLASH_V1: if the new look did not load, show the old bar after 3 s</script>
+<script>setTimeout(() => document.body.classList.add('ui-ready'), 3000);   // NO_FLASH_V1: if the new look did not load, show the old bar after 3 s
+(function () {   // SOUND_TEST_V1 (Imran 1 Dec: "voice is not coming through"): two buttons (on the phone they sit in More)
+  const bar = document.getElementById('bar'); if (!bar) return;
+  const note = (m) => { console.log('[sound test] ' + m); try { window.dispatchEvent(new CustomEvent('aiworld-note', { detail: m })); } catch (e) {} };
+  const lipText = () => { const L = lipsyncApi(); return !L.on ? 'lip sync off' : L.ready ? 'lip sync on (' + L.model + ', delay ' + L.delay + ' s)' : L.failed ? 'lip sync failed: ' + L.failed : 'lip sync loading'; };
+  // Sound test: a 0.6 s tone through her voice path (same way as her voice: VOICE.inp -> lip sync -> speakers)
+  const t = document.createElement('button'); t.id = 'soundtest'; t.textContent = 'Sound test'; t.title = 'play a short tone the same way her voice plays';
+  t.addEventListener('click', () => {
+    try {
+      const ctx = voiceCtx(); const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 440; g.gain.value = 0.25;
+      o.connect(g); g.connect(VOICE.inp); o.start(); o.stop(ctx.currentTime + 0.6);
+      setTimeout(() => note('Sound test: audio ' + ctx.state + ', ' + lipText() + ', voice speed ' + ((window.AIWorld && window.AIWorld.voiceSpeed) || 1)), 300);
+    } catch (e) { note('Sound test failed: ' + (e && e.message || e)); }
+  });
+  // Lip sync on/off: off = her voice goes straight to the speakers (needs a reload to take the model out of the path)
+  const b = document.createElement('button'); b.id = 'lipbtn';
+  const label = () => { b.textContent = 'Lip sync: ' + (lipsyncApi().on ? 'on' : 'off'); };
+  b.addEventListener('click', () => { const on = !lipsyncApi().on; lipsyncApi(on);
+    if (!on && LIP.node && VOICE.inp) { try { VOICE.inp.disconnect(); VOICE.inp.connect(VOICE.analyser); LIP.node.output.disconnect(); LIP.node = null; } catch (e) {} }
+    label(); note('Lip sync ' + (on ? 'on' : 'off') + ' - ' + lipText()); });
+  label(); bar.appendChild(t); bar.appendChild(b);
+})();
+</script>
 </body>
 </html>
