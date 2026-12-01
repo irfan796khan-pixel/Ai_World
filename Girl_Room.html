@@ -5033,7 +5033,8 @@ window.addEventListener('resize', () => {
   if (typeof sayEl !== 'undefined' && sayEl) sayEl.addEventListener('keydown', typedLive, true);
 
   window.AIWorld.geminiLive = { start, stop, isOn: () => GL.on, state: () => ({ on: GL.on, ready: GL.ready, engine: GL.engine, plain: GL.plain, talking: herTalking(), ears: GL.ears }),
-    bargeIn, muteWhileTalking: false, greetFirst: false,   // LISTEN_FIRST_V1 echoGate: !!(window.AIWorld && window.AIWorld.phone), gateLevel: 0.12,   // PHONE_ECHO_GATE_V1 (phone: on)
+    bargeIn, muteWhileTalking: false, greetFirst: false,   // LISTEN_FIRST_V1
+    echoGate: !!(window.AIWorld && window.AIWorld.phone), gateLevel: 0.12,   // PHONE_ECHO_GATE_V1 (phone: on)  ECHO_GATE_RESTORE_V1
     get ears() { return EARS_PICK; }, set ears(v) { v = String(v || 'auto'); if (!/^(auto|gemini|whisper|browser)$/.test(v)) v = 'auto'; EARS_PICK = v; try { localStorage.setItem('aiworld_live_ears', v); } catch (e) {} },
     note(text) {                                          // TV_AWARE_V1: tell her something without asking for an answer
       if (!(GL.on && GL.ready && GL.ws && GL.ws.readyState === 1)) return false;
