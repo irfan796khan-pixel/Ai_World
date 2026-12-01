@@ -4874,8 +4874,17 @@ window.addEventListener('resize', () => {
     const step = ctx.sampleRate / 16000; let carry = new Float32Array(0), acc = [], accLen = 0;
     proc.onaudioprocess = (ev) => {
       if (!(GL.on && GL.ready && GL.ws && GL.ws.readyState === 1)) return;
-      if (window.AIWorld.geminiLive.muteWhileTalking && herTalking()) return;   // only if her echo still gets in: she can not be cut off then
-      const inp = ev.inputBuffer.getChannelData(0), all = new Float32Array(carry.length + inp.length);
+      const GLA = window.AIWorld.geminiLive;
+      // PHONE_ECHO_GATE_V1 (Imran 1 Dec: "Live voice block her voice"): the phone mic hears her voice from the speaker and Google
+      // takes it as him talking over her, so it cuts her off. While she talks (plus the lip sync delay and 0.6 s of room echo)
+      // the mic sends silence, unless his voice is louder than gateLevel (talking close to the phone still stops her).
+      const busy = herTalking() || ctx.currentTime < (GL.playAt || 0) + (LIP.node ? LIP.node.delay : 0) + 0.6;
+      if (GLA.muteWhileTalking && busy) return;   // only if her echo still gets in: she can not be cut off then
+      let inp = ev.inputBuffer.getChannelData(0);
+      if (GLA.echoGate && busy) { let sq = 0; for (let i = 0; i < inp.length; i++) sq += inp[i] * inp[i];
+        const rms = Math.sqrt(sq / inp.length); GLA.lastMicLevel = +rms.toFixed(3);
+        if (rms < GLA.gateLevel) inp = new Float32Array(inp.length); }   // her echo: send silence (the line stays open)
+      const all = new Float32Array(carry.length + inp.length);
       all.set(carry); all.set(inp, carry.length);
       const n = Math.floor(all.length / step), out = new Int16Array(n);
       for (let i = 0; i < n; i++) {                       // average each little window (cleaner than picking one sample: fewer wrong words)
@@ -5021,7 +5030,7 @@ window.addEventListener('resize', () => {
   if (typeof sayEl !== 'undefined' && sayEl) sayEl.addEventListener('keydown', typedLive, true);
 
   window.AIWorld.geminiLive = { start, stop, isOn: () => GL.on, state: () => ({ on: GL.on, ready: GL.ready, engine: GL.engine, plain: GL.plain, talking: herTalking(), ears: GL.ears }),
-    bargeIn, muteWhileTalking: false,
+    bargeIn, muteWhileTalking: false, echoGate: !!(window.AIWorld && window.AIWorld.phone), gateLevel: 0.12,   // PHONE_ECHO_GATE_V1 (phone: on)
     get ears() { return EARS_PICK; }, set ears(v) { v = String(v || 'auto'); if (!/^(auto|gemini|whisper|browser)$/.test(v)) v = 'auto'; EARS_PICK = v; try { localStorage.setItem('aiworld_live_ears', v); } catch (e) {} },
     note(text) {                                          // TV_AWARE_V1: tell her something without asking for an answer
       if (!(GL.on && GL.ready && GL.ws && GL.ws.readyState === 1)) return false;
