@@ -31,6 +31,7 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/libs/meshopt_decoder.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/lights/RectAreaLightUniformsLib.js"></script>
 </head>
 <body>
 <div id="status">loading the girl…</div>
@@ -3563,6 +3564,17 @@ MOOD.plain = { tone: renderer.toneMapping, exp: renderer.toneMappingExposure, wa
 const RIG = { on: true, key: 1.0, fill: 0.5, edge: 1.3 };
 RIG.keyL = new THREE.SpotLight(0xffe9d6, 0, 9, 0.6, 1.0, 1.0); RIG.fillL = new THREE.SpotLight(0xffe2cc, 0, 9, 0.8, 1.0, 1.0); RIG.edgeL = new THREE.SpotLight(0xfff1e6, 0, 7, 0.45, 0.8, 1.0);
 for (const L of [RIG.keyL, RIG.fillL, RIG.edgeL]) { L.castShadow = false; scene.add(L); scene.add(L.target); }
+// SOFTBOX_V1 (Imran 30 Nov: "smooth lighting, not sharp" on her 3 lights): soft rectangle panels instead of small spot lights.
+// Made once here and only dimmed, so no shader rebuilds. Falls back to the old spots if the RectAreaLight library did not load.
+RIG.soft = !!(THREE.RectAreaLightUniformsLib);
+if (RIG.soft) {
+  THREE.RectAreaLightUniformsLib.init();
+  RIG.keyA = new THREE.RectAreaLight(0xffe9d6, 0, 0.9, 0.9);     // key softbox 90 x 90 cm
+  RIG.fillA = new THREE.RectAreaLight(0xffe2cc, 0, 1.0, 1.0);    // fill softbox 1 x 1 m
+  RIG.edgeA = new THREE.RectAreaLight(0xfff1e6, 0, 0.3, 1.1);    // back light: a tall thin strip
+  RIG.softI = { key: 2.2, fill: 2.2, edge: 6.0 };
+  scene.add(RIG.keyA, RIG.fillA, RIG.edgeA);
+}
 window.AIWorld.lights = (o) => { if (o === false) RIG.on = false; else { RIG.on = true; if (o && typeof o === 'object') Object.assign(RIG, o); } };
 window.AIWorld.cameraLight = (on, strength) => window.AIWorld.lights(on === false ? false : (strength !== undefined ? { key: strength } : true));
 window.AIWorld.onFrame.push(() => {
@@ -3575,6 +3587,13 @@ window.AIWorld.onFrame.push(() => {
   RIG.fillL.position.copy(head).addScaledVector(fillDir, 2.4); RIG.fillL.position.y += 0.1; RIG.fillL.target.position.copy(head);
   RIG.edgeL.position.copy(head).addScaledVector(toCam, -1.6).addScaledVector(right, -0.9); RIG.edgeL.position.y += 1.3; RIG.edgeL.target.position.copy(head).setY(head.y - 0.25);
   const k = RIG.on ? 1 : 0;
+  if (RIG.soft) {   // SOFTBOX_V1: big soft panels close to her, like real podcast softboxes (soft shadow edge on the face, wide soft shine)
+    RIG.keyA.position.copy(head).addScaledVector(keyDir, 1.3); RIG.keyA.position.y += 0.35; RIG.keyA.lookAt(head);
+    RIG.fillA.position.copy(head).addScaledVector(fillDir, 1.4); RIG.fillA.position.y += 0.1; RIG.fillA.lookAt(head);
+    RIG.edgeA.position.copy(head).addScaledVector(toCam, -1.0).addScaledVector(right, -0.6); RIG.edgeA.position.y += 0.7; RIG.edgeA.lookAt(head.x, head.y - 0.3, head.z);
+    RIG.keyA.intensity = RIG.softI.key * RIG.key * k; RIG.fillA.intensity = RIG.softI.fill * RIG.fill * k; RIG.edgeA.intensity = RIG.softI.edge * RIG.edge * k;
+    RIG.keyL.intensity = RIG.fillL.intensity = RIG.edgeL.intensity = 0;
+    return; }
   RIG.keyL.intensity = 0.75 * RIG.key * k; RIG.fillL.intensity = 0.75 * RIG.fill * k; RIG.edgeL.intensity = 1.4 * RIG.edge * k;
 });
 function applyMood(cozy) {
