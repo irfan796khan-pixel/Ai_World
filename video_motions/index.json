@@ -918,5 +918,6 @@
 "seconds": 11.8,
 "source": "https://www.pexels.com/video/9761547/"
 }
-]
+],
+"note": "v2 (30 Nov): arms can no longer swing behind her (MediaPipe depth guess fixed), feet front/back toned down."
 }
