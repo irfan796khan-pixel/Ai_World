@@ -442,7 +442,7 @@
     const pcm = new Int16Array(unb64(b64)), f = new Float32Array(pcm.length);
     for (let i = 0; i < pcm.length; i++) f[i] = pcm[i] / 32768;
     const buf = V.ctx.createBuffer(1, f.length, 24000); buf.copyToChannel(f, 0);
-    const src = V.ctx.createBufferSource(); src.buffer = buf; src.connect(V.analyser);
+    const src = V.ctx.createBufferSource(); src.buffer = buf; src.connect(V.inp || V.analyser);   // LIPSYNC_V1: through the lip sync model, like the laptop
     const sp = (window.AIWorld && window.AIWorld.voiceSpeed) || 1; src.playbackRate.value = sp;   // VOICE_SPEED_V1
     GV.playAt = Math.max(V.ctx.currentTime + 0.03, GV.playAt); src.start(GV.playAt); GV.playAt += buf.duration / sp;
     GV.srcs.push(src); src.onended = () => { GV.srcs = GV.srcs.filter(x => x !== src); };

@@ -826,7 +826,12 @@ function faceTick(t, dt) {
   if (wasW < 0.15 && FX.talkW >= 0.15 && Math.random() < 0.7) { FX.glance = 1; FX.glanceY = (Math.random() < 0.5 ? -1 : 1) * (0.08 + 0.06 * Math.random()); }   // starting a thought: glance aside, then back to you
   FX.glance = Math.max(0, FX.glance - dt * 1.4);
   const talkMouth = L > 0.01 || FX.talkW > 0.05;
-  const lipF = talkMouth ? lipsyncFace() : null;   // LIPSYNC_V1: real mouth shapes from the model
+  let lipF = talkMouth ? lipsyncFace() : null;   // LIPSYNC_V1: real mouth shapes from the model
+  if (lipF) {   // safety: loud voice but the model's mouth stays shut for 0.8 s = it is not hearing her; use the old mouth for this turn
+    const open = Math.max(lipF.jawOpen, lipF.mouthFunnel, lipF.mouthPucker, lipF.mouthLowerDown);
+    LIP.deaf = (L > 0.12 && open < 0.03) ? (LIP.deaf || 0) + dt : (open > 0.05 ? 0 : (LIP.deaf || 0));
+    if (LIP.deaf > 0.8) { if (!LIP.warned) { LIP.warned = true; console.warn('lipsync: the model hears no voice, old mouth used'); } lipF = null; }
+  }
   if (lipF) { for (const k in lipF) add(k, lipF[k]); }
   else if (talkMouth) {
     // FACE_TALK_V2 (cartoon talk): a soft round opening, never a thin "cut" slit.
