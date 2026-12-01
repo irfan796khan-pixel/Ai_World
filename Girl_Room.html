@@ -154,6 +154,7 @@ glass.castShadow = true; book.castShadow = true;
 // Her lamp, TV, whiteboard, ball, glass, book and coffee table are moved here BEFORE their home spots are saved below.
 // RM = the room's numbers that used to be written into the code (old room values are the defaults).
 const NEWROOM = !/[?&]room=old\b/.test(location.search) && (() => { try { return localStorage.getItem('aiworld_room') !== 'old'; } catch (e) { return true; } })();
+const OPEN_GROW = 3.2;                                        // OPEN_ROOM_V1: metres added on the left and on the right (path grid reaches 6.3)
 const RM = {
   bounds: { x0: -6.7, x1: 6.7, z0: -5.8, z1: 6.7 },          // things that fly stop here
   nav: { x0: -6.3, x1: 6.3, z0: -6.3, z1: 6.3 },             // where she can walk
@@ -179,6 +180,11 @@ if (NEWROOM) {
     tvCam: { goal: [1.35, 1.75, 0.75], look: [-3.0, 1.45, 0.13] }, shelfCam: { goal: [0.6, 1.8, 0.9], look: [-2.9, 1.2, 2.6] },
     stage: { x: -1.55, z: 1.9 }, sculptTable: { x: -0.545, y: 0.25, z: 0.03 }, statue: { x: 0.55, z: 2.0 },
   });
+  // OPEN_ROOM_V1 (Imran, 1 Dec: "make room bigger, no roof, remove 2 side walls, remove stairs"):
+  // the left and right walls, the ceiling and the stairs are taken out when the model loads, and the floor,
+  // back wall and front wall are made OPEN_GROW metres longer on each side (6.2 m wide -> 12.6 m). Depth is the same.
+  for (const k of ['bounds', 'nav', 'stand', 'cine']) { RM[k].x0 -= OPEN_GROW; RM[k].x1 += OPEN_GROW; }
+  RM.cine.y1 = 4.5;                                           // no ceiling: the film camera may go higher
   Object.assign(ROOM_SPOTS, {
     center: { x: 0.5, z: 0.1, name: 'Middle of the room' },
     sofa: { x: 1.5, z: -0.3, name: 'Sofa', face: -Math.PI / 2 },        // sits facing the TV; the seat is behind her (+x)
@@ -193,7 +199,9 @@ if (NEWROOM) {
   // the old room's walls, floor and furniture are hidden (the model has its own)
   for (const m of [floor, rug, backWall, leftWall, winFrame, winGlass, sofaBase, sofaBack, pot, leaves, tvStand]) m.visible = false;
   // TV on the wall above the TV stand (faces +x like before), lamp next to the sofa, whiteboard on the back wall
-  tvFrame.position.set(-3.10, 1.6, 0.13); tv.position.set(-3.055, 1.6, 0.13);
+  tvFrame.position.set(-2.85, 1.455, 0.13); tv.position.set(-2.805, 1.455, 0.13);   // OPEN_ROOM_V1: stands on the TV stand (no left wall now)
+  { const foot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.03, 0.6), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.4, metalness: 0.5 }));
+    foot.position.set(-2.85, 0.765, 0.13); foot.castShadow = true; room.add(foot); }
   lampPole.position.set(2.75, 0.75, -1.8); lampPole.scale.set(1, 0.88, 1); lampBulb.position.set(2.75, 1.42, -1.8); lampBulb.scale.setScalar(0.35);
   lampLight.position.set(2.75, 1.62, -1.8);
   board.position.set(0.9, 1.75, -3.79); boardFrame.position.set(0.9, 1.75, -3.81);
@@ -951,7 +959,6 @@ if (NEWROOM) OBSTACLES.splice(0, OBSTACLES.length,       // NEW_ROOM_V1 (the cof
   { x0: 2.15, x1: 2.85, z0: 2.4, z1: 3.2 },               // plant pot
   { x0: 1.09, x1: 1.85, z0: 0.85, z1: 1.77 },             // sofa chaise
   { x0: -3.13, x1: -2.17, z0: -1.37, z1: 1.64 },          // TV stand
-  { x0: -3.13, x1: -1.06, z0: -3.82, z1: -2.14 },         // stairs
   { x0: 2.55, x1: 2.95, z0: -2.0, z1: -1.6 });            // floor lamp
 const BODY_RADIUS = 0.35;
 const GRID = 0.2, HALF = 6.3;
@@ -1363,7 +1370,7 @@ const POINT_AT = {    // where the real objects are (ROOM_SPOTS are the places s
   table: { x: 2.2, y: 0.42, z: -2.8 }, ball: { x: -1.6, y: 0.16, z: 1.6 }, lamp: { x: 5.4, y: 1.8, z: -5.3 }, board: { x: 1.2, y: 2.6, z: -5.84 }, center: { x: 0, y: 0, z: 0 }, front: { x: 0, y: 0, z: 1.7 }
 };
 if (NEWROOM) Object.assign(POINT_AT, {                     // NEW_ROOM_V1
-  tv: { x: -3.05, y: 1.6, z: 0.13 }, sofa: { x: 2.4, y: 0.6, z: 0.2 }, plant: { x: 2.45, y: 0.8, z: 2.75 }, window: { x: 0, y: 1.25, z: 3.54 },
+  tv: { x: -2.8, y: 1.45, z: 0.13 }, sofa: { x: 2.4, y: 0.6, z: 0.2 }, plant: { x: 2.45, y: 0.8, z: 2.75 }, window: { x: 0, y: 1.25, z: 3.54 },
   table: { x: -0.55, y: 0.25, z: 0.03 }, ball: { x: 0.6, y: 0.16, z: 2.3 }, lamp: { x: 2.75, y: 1.5, z: -1.8 }, board: { x: 0.9, y: 1.75, z: -3.79 },
   center: { x: 0.5, y: 0, z: 0.1 }, front: { x: 0.3, y: 0, z: 1.9 } });
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
@@ -5261,7 +5268,8 @@ window.addEventListener('resize', () => {
   const ceilL = new THREE.PointLight(0xfff0d8, 0, 5.5, 1.5); ceilL.position.set(0, 2.85, -0.2); scene.add(ceilL);             // ceiling spots (one light, 4 glowing discs)
   const tvL = new THREE.PointLight(0x7aa8ff, 0, 3.2, 1.8); tvL.position.set(-2.6, 1.5, 0.13); scene.add(tvL);                // TV glow
   // ROOM_LIGHT_FX_V1: fairy lights, dust in the sunbeam, soft light shaft (room/room_light_fx.js). Made now with the other lights.
-  const FXL = window.RoomLightFX ? window.RoomLightFX.init({ THREE, scene, room, camera, renderer, sun, isPhone: !!window.AIWorld.phone }) : null;
+  const FXL = window.RoomLightFX ? window.RoomLightFX.init({ THREE, scene, room, camera, renderer, sun, isPhone: !!window.AIWorld.phone,
+    roomBox: { x0: -3.13 - OPEN_GROW, x1: 3.09 + OPEN_GROW, y0: 0, y1: 3.01, z0: -3.82, z1: 3.54 }, rightWallLights: false }) : null;   // OPEN_ROOM_V1
 
   // ---- the lamp: base, pole, shade (she switches it with {lamp:true/false})
   const shadeMat = new THREE.MeshStandardMaterial({ color: 0xf6ead8, emissive: 0xffc890, emissiveIntensity: 0, roughness: 0.9, side: THREE.DoubleSide, transparent: true, opacity: 0.96 });
@@ -5275,9 +5283,9 @@ window.addEventListener('resize', () => {
   // ---- ceiling spot discs + sky outside the window + a soft light shaft
   const discMat = new THREE.MeshBasicMaterial({ color: 0x555555, toneMapped: false });
   for (const [x, z] of [[-1.6, -1.6], [1.4, -1.6], [-1.6, 1.6], [1.4, 1.6]]) {
-    const d = new THREE.Mesh(new THREE.CircleGeometry(0.07, 20), discMat); d.rotation.x = Math.PI / 2; d.position.set(x, 3.0, z); room.add(d); LT.discs.push(d); }
+    const d = new THREE.Mesh(new THREE.CircleGeometry(0.07, 20), discMat); d.rotation.x = Math.PI / 2; d.position.set(x, 3.0, z); d.visible = false; room.add(d); LT.discs.push(d); }   // OPEN_ROOM_V1: no ceiling, no discs
   const skyMat = new THREE.MeshBasicMaterial({ color: 0xcfe6ff, toneMapped: false, fog: false });
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(16, 9), skyMat); sky.position.set(0, 2.2, 6.5); sky.rotation.y = Math.PI; room.add(sky);
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(60, 20), skyMat); sky.position.set(0, 2.2, 14);   // OPEN_ROOM_V1: wide enough for the open room sky.rotation.y = Math.PI; room.add(sky);
   const shaftTex = (() => { const cv = document.createElement('canvas'); cv.width = 8; cv.height = 128; const c = cv.getContext('2d');
     const g = c.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 8, 128); return new THREE.CanvasTexture(cv); })();
   const shaftMat = new THREE.MeshBasicMaterial({ map: shaftTex, color: 0xfff1d6, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
@@ -5322,9 +5330,35 @@ window.addEventListener('resize', () => {
   // ---- reflections for the room only (her own materials are not touched)
   try { const pm = new THREE.PMREMGenerator(renderer); LT.env = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture; pm.dispose(); } catch (e) { console.warn('room reflections off', e); }
 
+  // OPEN_ROOM_V1: take out the ceiling, the left and right walls and the stairs; make the floor, back wall and front wall longer.
+  // Model units (before its 0.021 scale): left wall x -179.1..-173.4, right wall x 122.5..128.5, ceiling y 143..150.2.
+  function openRoom(R) {
+    for (const n of ['Stair', 'PivotDoor001', 'Box001', 'Box002', 'Box003']) { const o = R.getObjectByName(n); if (o) o.visible = false; }   // stairs, door + frames of the right wall
+    R.updateMatrixWorld(true);
+    const wall = R.getObjectByName('Wall'); if (!wall) { console.warn('open room: no Wall mesh'); return; }
+    const G = OPEN_GROW / wall.matrixWorld.getMaxScaleOnAxis();           // metres -> model units
+    const stretch = (geo) => { const P = geo.attributes.position;
+      for (let i = 0; i < P.count; i++) { const x = P.getX(i); if (x <= -173) P.setX(i, x - G); else if (x >= 122.4) P.setX(i, x + G); }
+      P.needsUpdate = true; geo.computeBoundingBox(); geo.computeBoundingSphere(); };
+    const geo = wall.geometry, P = geo.attributes.position, I = geo.index, keep = [];
+    for (let t = 0; t < I.count; t += 3) { const v = [I.getX(t), I.getX(t + 1), I.getX(t + 2)];
+      const ys = v.map(i => P.getY(i)), xs = v.map(i => P.getX(i)), zs = v.map(i => P.getZ(i));
+      const endCap = Math.max(...zs) <= -177.5 || Math.min(...zs) >= 172.5;                // the ends of the back / front wall: keep
+      if (Math.min(...ys) >= 142.9 && Math.max(...ys) - Math.min(...ys) < 0.01) continue;   // ceiling (flat, at the top)
+      if (!endCap && Math.max(...xs) <= -173) continue;                                     // left wall
+      if (!endCap && Math.min(...xs) >= 122.4) continue;                                    // right wall
+      keep.push(...v); }
+    geo.setIndex(keep); stretch(geo);
+    for (const n of ['Plane001', 'Plane003']) { const o = R.getObjectByName(n); if (o) stretch(o.geometry); }   // floor + skirting strip
+    // ground outside the room, so the open sides do not end in the sky
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x6f8455, roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; ground.name = 'OpenGround'; scene.add(ground);
+    console.log('open room: ' + (keep.length / 3) + ' wall triangles kept of ' + (I.count / 3));
+  }
   function onRoom(g) {
     const R = g.scene; R.name = 'NewRoom'; LT.room = R;
     let tableTop = null, roomTv = null, cabinet = null;
+    openRoom(R);                                                // OPEN_ROOM_V1: before the textures (their UVs are made from the new shape)
     // ROOM_TEXTURES_V1 (room/room_textures.js): oak floor, walnut furniture, oak stairs/door, linen sofa, matte plaster walls (no reflection), rug
     let texOk = false;
     if (window.RoomTextures) { try { window.RoomTextures.make(renderer); window.RoomTextures.apply(R, { renderer }); texOk = true; } catch (e) { console.warn('room textures failed, plain colours used', e); } }
@@ -5384,13 +5418,13 @@ window.addEventListener('resize', () => {
     sun.position.set(aim.x + Math.sin(az) * Math.cos(el) * dist, aim.y + Math.sin(el) * dist, aim.z + Math.cos(az) * Math.cos(el) * dist);
     sun.target.position.copy(aim); sun.color.copy(S.sunC); sun.intensity = S.sunI;
     // shadow box = the room seen from the sun (nothing outside it gets sun by mistake), as small as possible = sharp bars
-    { const sx = Math.abs(Math.sin(az)), cz = Math.abs(Math.cos(az)), deep = 6.3 * sx + 7.4 * cz, sc = sun.shadow.camera;
-      const hw = 0.5 * (6.3 * cz + 7.4 * sx) + 0.25, hh = 0.5 * (3.05 * Math.cos(el) + deep * Math.sin(el)) + 0.25;
+    { const sx = Math.abs(Math.sin(az)), cz = Math.abs(Math.cos(az)), RW = 6.3 + 2 * OPEN_GROW, deep = RW * sx + 7.4 * cz, sc = sun.shadow.camera;   // OPEN_ROOM_V1: wider room
+      const hw = 0.5 * (RW * cz + 7.4 * sx) + 0.25, hh = 0.5 * (3.05 * Math.cos(el) + deep * Math.sin(el)) + 0.25;
       if (Math.abs(sc.right - hw) > 0.01 || Math.abs(sc.top - hh) > 0.01) { sc.left = -hw; sc.right = hw; sc.top = hh; sc.bottom = -hh; sc.updateProjectionMatrix(); } }
     hemi.color.copy(S.hemiS); hemi.groundColor.copy(S.hemiG); hemi.intensity = S.hemiI;
     // where the sun from the window centre lands (wall or floor): the bounce light and the old shaft follow it
     const dir = V3().subVectors(sun.target.position, sun.position).normalize();
-    let tHit = 1e9; for (const [k, lo, hi] of [['x', -3.13, 3.09], ['y', 0, 3.01], ['z', -3.82, 3.54]])
+    let tHit = 1e9; for (const [k, lo, hi] of [['x', -3.13 - OPEN_GROW, 3.09 + OPEN_GROW], ['y', 0, 3.01], ['z', -3.82, 3.54]])
       if (Math.abs(dir[k]) > 1e-5) { const tt = ((dir[k] > 0 ? hi : lo) - (k === 'x' ? WIN.x : k === 'y' ? WIN.y : WIN.z)) / dir[k]; if (tt > 0 && tt < tHit) tHit = tt; }
     if (!isFinite(tHit) || tHit > 50) tHit = 2;
     const land = V3(WIN.x + dir.x * tHit, WIN.y + dir.y * tHit, WIN.z + dir.z * tHit);

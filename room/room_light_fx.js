@@ -16,7 +16,7 @@
   const W = { k: { fairy: 0, dust: 0, beam: 0 }, lastDir: null };
   const PRESET_W = { day: { fairy: 0.28, dust: 0.55, beam: 0.35 }, evening: { fairy: 1, dust: 1, beam: 1 }, night: { fairy: 1, dust: 0, beam: 0 } };
   // room box (inside faces, metres) and the window (inner face of the front wall, measured from the model)
-  const ROOM = { x0: -3.13, x1: 3.09, y0: 0.0, y1: 3.01, z0: -3.82, z1: 3.54 };
+  let ROOM = { x0: -3.13, x1: 3.09, y0: 0.0, y1: 3.01, z0: -3.82, z1: 3.54 };
   const WIN_DEF = { x0: -1.32, x1: 1.34, y0: 0.52, y1: 1.99, z: 3.54, depth: 0.33, barsZ: 0.36,
     vBars: [0.025], hBars: [1.465, 0.99], barW: 0.05 };   // the model's cross (x 0.025, y 1.465) + our extra bar at y 0.99
 
@@ -37,6 +37,7 @@
     const back = [], right = [];
     for (let x = -0.95; x <= 3.0 + 1e-6; x += (3.0 + 0.95) / 3) back.push([x, top, -3.78]);
     for (let z = -3.72; z <= 3.35 + 1e-6; z += (3.35 + 3.72) / 5) right.push([3.065, top, z]);
+    if (FX.noRight) right.length = 0;                                     // OPEN_ROOM_V1: no right wall to hang them on
     const pts = [...swagPoints(back, sag, step), ...swagPoints(right, sag, step)];
     const n = pts.length;
     // bulbs: tiny bright spheres (one draw call)
@@ -62,7 +63,7 @@
           gl_FragColor = vec4(vC * vA * (0.45 * core + 0.28 * soft), 1.0); }` });
     halo = new T.Points(g, haloMat); halo.frustumCulled = false; halo.renderOrder = 3; group.add(halo);
     // the wire
-    const wp = [...wirePoints(back, sag), ...wirePoints(right, sag)];
+    const wp = [...wirePoints(back, sag), ...(right.length ? wirePoints(right, sag) : [])];
     const wg = new T.BufferGeometry(); wg.setAttribute('position', new T.Float32BufferAttribute(wp, 3));
     wire = new T.LineSegments(wg, new T.LineBasicMaterial({ color: 0x3b3236 })); wire.frustumCulled = false; group.add(wire);
     // ONE low warm light for the glow the string throws on the walls (made now, only dimmed later)
@@ -191,6 +192,7 @@
     if (FX.ready) return FX;
     T = ctx.THREE; scene = ctx.scene; camera = ctx.camera; renderer = ctx.renderer; isPhone = !!ctx.isPhone;
     FX.win = Object.assign({}, WIN_DEF, ctx.windowRect || {});
+    if (ctx.roomBox) ROOM = Object.assign({}, ROOM, ctx.roomBox); FX.noRight = ctx.rightWallLights === false;   // OPEN_ROOM_V1
     group = new T.Group(); group.name = 'RoomLightFX'; scene.add(group);
     tmp.O = new T.Vector3(); tmp.U = new T.Vector3(); tmp.V = new T.Vector3(); tmp.M = new T.Matrix3();
     buildFairy(); buildDust(); buildShaft(); if (ctx.extraBar !== false) buildBars(FX.win);
