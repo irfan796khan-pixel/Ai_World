@@ -1,6 +1,6 @@
 {
  "source": "Mixamo (Adobe), downloaded with Imran's own account, baked by mixamo_dl/mixamo_bake.py",
- "count": 140,
+ "count": 190,
  "clips": [
   {
    "file": "northern_soul_dance_spin_01c0aa.json",
@@ -1121,6 +1121,420 @@
    "kind": "dance",
    "loop": false,
    "seconds": 18.2
+  },
+  {
+   "file": "stretching_arms_by_pushing_the_elbows_acd670.json",
+   "name": "Arm Stretching",
+   "desc": "Stretching Arms By Pushing The Elbows",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 8.9
+  },
+  {
+   "file": "stretching_neck_rolling_side_to_side_73ad46.json",
+   "name": "Neck Stretching",
+   "desc": "Stretching Neck Rolling Side To Side",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 3.2
+  },
+  {
+   "file": "cocky_lean_back_9224dc.json",
+   "name": "Being Cocky",
+   "desc": "Cocky Lean Back",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 2.9
+  },
+  {
+   "file": "turning_head_to_the_side_in_a_cocky_mann_62c956.json",
+   "name": "Cocky Head Turn",
+   "desc": "Turning Head To The Side In A Cocky Manner",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 2.6
+  },
+  {
+   "file": "dismissing_with_back_hand_d31100.json",
+   "name": "Dismissing Gesture",
+   "desc": "Dismissing With Back Hand",
+   "kind": "talk",
+   "loop": false,
+   "seconds": 2.3
+  },
+  {
+   "file": "dismissing_with_hand_forward_330d3b.json",
+   "name": "Dismissing Gesture",
+   "desc": "Dismissing With Hand Forward",
+   "kind": "talk",
+   "loop": false,
+   "seconds": 3.3
+  },
+  {
+   "file": "gesturing_head_side_to_side_894aec.json",
+   "name": "Head Gesture",
+   "desc": "Gesturing Head Side To Side",
+   "kind": "talk",
+   "loop": false,
+   "seconds": 2.8
+  },
+  {
+   "file": "sarcastically_looking_away_b67c55.json",
+   "name": "Look Away Gesture",
+   "desc": "Sarcastically Looking Away",
+   "kind": "talk",
+   "loop": false,
+   "seconds": 2.4
+  },
+  {
+   "file": "sarcastically_nodding_head_yes_183d4a.json",
+   "name": "Sarcastic Head Nod",
+   "desc": "Sarcastically Nodding Head Yes",
+   "kind": "talk",
+   "loop": false,
+   "seconds": 2.4
+  },
+  {
+   "file": "reaching_out_gesture_32aaad.json",
+   "name": "Reaching Out",
+   "desc": "Reaching Out Gesture",
+   "kind": "talk",
+   "loop": false,
+   "seconds": 4.0
+  },
+  {
+   "file": "raising_a_hand_c62747.json",
+   "name": "Hand Raising",
+   "desc": "Raising A Hand",
+   "kind": "talk",
+   "loop": false,
+   "seconds": 4.1
+  },
+  {
+   "file": "evil_plotting_6c3f6d.json",
+   "name": "Plotting",
+   "desc": "Evil Plotting",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 3.3
+  },
+  {
+   "file": "shake_off_head_pain_and_focus_f8902d.json",
+   "name": "Focus",
+   "desc": "Shake Off Head Pain And Focus",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 5.5
+  },
+  {
+   "file": "covering_face_in_shame_after_defeat_62b29f.json",
+   "name": "Defeat",
+   "desc": "Covering Face In Shame After Defeat",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 7.3
+  },
+  {
+   "file": "showing_frustration_after_a_loss_03f207.json",
+   "name": "Defeated",
+   "desc": "Showing Frustration After A Loss",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 6.8
+  },
+  {
+   "file": "being_terrified_while_standing_21e04e.json",
+   "name": "Terrified",
+   "desc": "Being Terrified While Standing",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 20.0
+  },
+  {
+   "file": "wiping_sweat_idle_44f33a.json",
+   "name": "Wiping Sweat",
+   "desc": "Wiping Sweat Idle",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 2.7
+  },
+  {
+   "file": "finding_something_and_wiggling_fingers_21b01f.json",
+   "name": "Surprised",
+   "desc": "Finding Something And Wiggling Fingers",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 4.0
+  },
+  {
+   "file": "showing_loser_gesture_while_standing_18253a.json",
+   "name": "Loser",
+   "desc": "Showing Loser Gesture While Standing",
+   "kind": "talk",
+   "loop": false,
+   "seconds": 3.3
+  },
+  {
+   "file": "big_vegas_shaking_gesturing_8620e6.json",
+   "name": "Shake Gesture",
+   "desc": "Big Vegas Shaking Gesturing",
+   "kind": "talk",
+   "loop": false,
+   "seconds": 1.8
+  },
+  {
+   "file": "big_vegas_weight_shift_gesturing_894ea4.json",
+   "name": "Weight Shift Gesture",
+   "desc": "Big Vegas Weight Shift Gesturing",
+   "kind": "talk",
+   "loop": false,
+   "seconds": 2.0
+  },
+  {
+   "file": "walking_while_swatting_at_bugs_in_the_ai_29631a.json",
+   "name": "Swatting Bugs",
+   "desc": "Walking While Swatting At Bugs In The Air",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 6.7
+  },
+  {
+   "file": "mc_rapping_on_the_microphone_017072.json",
+   "name": "Rapping",
+   "desc": "MC Rapping On The Microphone",
+   "kind": "talk",
+   "loop": false,
+   "seconds": 7.9
+  },
+  {
+   "file": "ecstatic_jumping_with_both_legs_and_arms_cb59b8.json",
+   "name": "Joyful Jump",
+   "desc": "Ecstatic Jumping With Both Legs And Arms",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 1.9
+  },
+  {
+   "file": "standard_jumping_jacks_97269f.json",
+   "name": "Jumping Jacks",
+   "desc": "Standard Jumping Jacks",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 1.1
+  },
+  {
+   "file": "jumping_rope_0caab0.json",
+   "name": "Jumping Rope",
+   "desc": "Jumping Rope",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 2.6
+  },
+  {
+   "file": "cross_jumps_rotation_5bbc44.json",
+   "name": "Cross Jumps Rotation",
+   "desc": "Cross Jumps Rotation",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 2.1
+  },
+  {
+   "file": "doing_the_chicken_dance_ac4f71.json",
+   "name": "Chicken Dance",
+   "desc": "Doing The Chicken Dance",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 4.8
+  },
+  {
+   "file": "dancing_the_running_man_500f77.json",
+   "name": "Dancing Running Man",
+   "desc": "Dancing The Running Man",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 10.9
+  },
+  {
+   "file": "dancing_the_macarena_8cddb4.json",
+   "name": "Macarena Dance",
+   "desc": "Dancing The Macarena",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 8.3
+  },
+  {
+   "file": "hip_hop_runningman_dance_02ecc3.json",
+   "name": "Hip Hop Dancing",
+   "desc": "Hip Hop Runningman Dance",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 6.1
+  },
+  {
+   "file": "swing_dance_charleston_crazy_legs_7813b9.json",
+   "name": "Swing Dancing",
+   "desc": "Swing Dance Charleston \"Crazy Legs\"",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 2.5
+  },
+  {
+   "file": "having_a_chat_at_the_watercooler_180e86.json",
+   "name": "Talking At Watercooler",
+   "desc": "Having A Chat At The Watercooler",
+   "kind": "talk",
+   "loop": false,
+   "seconds": 44.6
+  },
+  {
+   "file": "thriller_dance_beginning_idle_27f5c4.json",
+   "name": "Thriller Idle",
+   "desc": "Thriller Dance Beginning Idle",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 4.4
+  },
+  {
+   "file": "waving_c34063.json",
+   "name": "Waving",
+   "desc": "Waving",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 0.6
+  },
+  {
+   "file": "mime_pulling_a_rope_4f5a59.json",
+   "name": "Pulling A Rope",
+   "desc": "Mime Pulling A Rope",
+   "kind": "idle",
+   "loop": false,
+   "seconds": 14.8
+  },
+  {
+   "file": "dance_swing_charleston_716f6c.json",
+   "name": "Swing Dancing",
+   "desc": "Dance Swing Charleston",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 20.9,
+   "big": true
+  },
+  {
+   "file": "swing_dance_charleston_variation_2_260d25.json",
+   "name": "Swing Dancing",
+   "desc": "Swing Dance Charleston Variation 2",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 23.3,
+   "big": true
+  },
+  {
+   "file": "swing_dance_shim_sham_variation_1_7bdb51.json",
+   "name": "Swing Dancing",
+   "desc": "Swing Dance Shim Sham Variation 1",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 24.7,
+   "big": true
+  },
+  {
+   "file": "swing_dance_shim_sham_variation_2_99b6a7.json",
+   "name": "Swing Dancing",
+   "desc": "Swing Dance Shim Sham Variation 2",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 5.2,
+   "big": true
+  },
+  {
+   "file": "slide_hip_hop_dance_variation_one_d03922.json",
+   "name": "Slide Hip Hop Dance",
+   "desc": "Slide Hip Hop Dance Variation One",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 17.3,
+   "big": true
+  },
+  {
+   "file": "basic_northern_soul_step_fad240.json",
+   "name": "Northern Soul Dance",
+   "desc": "Basic Northern Soul Step",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 16.1,
+   "big": true
+  },
+  {
+   "file": "ballet_dance_variation_one_739dad.json",
+   "name": "Dancing",
+   "desc": "Ballet Dance Variation One",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 12.4,
+   "big": true
+  },
+  {
+   "file": "hip_hop_dance_moonwalk_8d9b92.json",
+   "name": "Hip Hop Dancing",
+   "desc": "Hip Hop Dance Moonwalk",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 17.3,
+   "big": true
+  },
+  {
+   "file": "locking_hip_hop_dance_variation_two_85fe70.json",
+   "name": "Locking Hip Hop Dance",
+   "desc": "Locking Hip Hop Dance Variation Two",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 17.0,
+   "big": true
+  },
+  {
+   "file": "bellydance_variation_2_36643a.json",
+   "name": "Bellydancing",
+   "desc": "Bellydance Variation 2",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 25.4,
+   "big": true
+  },
+  {
+   "file": "thriller_dance_part_1_db1d26.json",
+   "name": "Thriller Part 1",
+   "desc": "Thriller Dance Part 1",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 29.9,
+   "big": true
+  },
+  {
+   "file": "thriller_dance_part_2_e79cd5.json",
+   "name": "Thriller Part 2",
+   "desc": "Thriller Dance Part 2",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 18.9,
+   "big": true
+  },
+  {
+   "file": "thriller_dance_part_3_ca1409.json",
+   "name": "Thriller Part 3",
+   "desc": "Thriller Dance Part 3",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 25.6,
+   "big": true
+  },
+  {
+   "file": "thriller_dance_part_4_038b4b.json",
+   "name": "Thriller Part 4",
+   "desc": "Thriller Dance Part 4",
+   "kind": "dance",
+   "loop": false,
+   "seconds": 37.1,
+   "big": true
   }
  ]
 }
