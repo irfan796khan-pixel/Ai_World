@@ -495,26 +495,25 @@ const wobble = (t, a, b) => Math.sin(t * a + FX.seed) * 0.6 + Math.sin(t * b + F
 
 // LIPSYNC_V1 (Imran 1 Dec: "her mouth needs real lip sync"): callable-lipsync (github.com/callabledev/callable-lipsync, Apache 2.0).
 // A small AI model listens to her voice and gives ARKit face values (jaw, lips, cheeks) for each moment; her face has 31 of them.
-// Her voice goes: source -> VOICE.inp -> LIP.node (the model hears it, then plays it 0.3 s later) -> VOICE.analyser -> speakers.
-// The model and ONNX Runtime come from the jsDelivr CDN. Laptop: 'tiny' (17.7 MB, best lips). Phone: 'nano' (2.5 MB, light on the CPU).
+// LIPSYNC_NO_DELAY_V1 (Imran 1 Dec: "the delay slowed down the voice, remove it"): her voice is NEVER held back any more.
+// Her voice goes: source -> VOICE.inp -> VOICE.analyser -> speakers (straight). The model only listens on a side line
+// (playback: false, ahead: 0), so the mouth follows the voice a little behind it (about 0.16 s) instead of the voice waiting.
+// Laptop only ('tiny' model from the jsDelivr CDN). PHONE_PURE_V1: the phone has no lip sync model (old loudness mouth).
 // If it can not load, nothing changes: the old loudness mouth stays. AIWorld.lipsync(false) turns it off (kept in this browser).
 const LIP = { node: null, on: (() => { try { return localStorage.getItem('aiworld_lipsync') !== 'off'; } catch (e) { return true; } })(), idx: null, w: null, failed: null };
 const LIP_GAIN = { jawOpen: 1.0, mouthClose: 1.0, mouthFunnel: 1.0, mouthPucker: 1.0, mouthSmileLeft: 0.8, mouthSmileRight: 0.8, mouthFrownLeft: 0.8, mouthFrownRight: 0.8,
   mouthLeft: 1.0, mouthRight: 1.0, mouthStretchLeft: 0.45, mouthStretchRight: 0.45, mouthShrugLower: 1.0, mouthUpperUp: 1.0, mouthLowerDown: 1.0,
   cheekPuff: 0.4, cheekSquintLeft: 0.8, cheekSquintRight: 0.8, noseSneerLeft: 0.6, noseSneerRight: 0.6 };
 function lipsyncStart(ctx) {
+  if (window.AIWorld && window.AIWorld.phone) return;      // PHONE_PURE_V1: no lip sync on the phone
   if (!LIP.on || LIP.node || LIP.loading || !ctx.audioWorklet) return;
   LIP.loading = true;
-  const model = window.AIWorld && window.AIWorld.phone ? 'nano' : 'tiny';
   import('https://cdn.jsdelivr.net/npm/callable-lipsync@0.3.1/js/web.js')
-    // LIPSYNC_PHONE_V2 (Imran 1 Dec: "lipsync on the phone is still very slow, not catching up"): the model gets only 0.08 s (margin)
-    // to make each 40 ms mouth frame. On a phone CPU frames came late, and while a frame is late the library holds the old mouth,
-    // so the lips trail the voice. Phone now starts with 0.25 s; lipsyncTune() adds more if frames still come late.
-    .then(m => m.LipSyncNode.create(ctx, { model, ahead: 0.16, margin: model === 'nano' ? 0.25 : 0.08, onerror: e => console.warn('lipsync:', e) }))
+    .then(m => m.LipSyncNode.create(ctx, { model: 'tiny', ahead: 0, playback: false, onerror: e => console.warn('lipsync:', e) }))
     .then(node => {
       LIP.node = node; LIP.idx = {}; node.names.forEach((n, i) => { LIP.idx[n] = i; });
-      VOICE.inp.disconnect(); VOICE.inp.connect(node.input); node.output.connect(VOICE.analyser);   // her voice now passes through the model
-      console.log('lipsync: ready (' + model + ', voice delayed ' + node.delay.toFixed(2) + ' s)');
+      VOICE.inp.connect(node.input);                         // side line only: the voice itself is not delayed
+      console.log('lipsync: ready (tiny, voice not delayed)');
     })
     .catch(e => { LIP.failed = String(e && e.message || e); console.warn('lipsync: not loaded, the old mouth is used:', LIP.failed); })
     .finally(() => { LIP.loading = false; });
@@ -531,29 +530,12 @@ function lipsyncFace() {          // her mouth values from the model for what is
   for (const k in o) o[k] *= (LIP_GAIN[k] ?? 1);
   return o;
 }
-// LIPSYNC_PHONE_V2: self-tuning. Every 2 s count the frames that came too late. If more than 2 a second were late, give the model
-// 0.1 s more time (up to 0.6 s). The change is made only when she is quiet, so her voice never skips in the middle of a word.
-function lipsyncTune(talking, busy, t) {   // talking: voice heard now; busy: still inside a talk turn
-  const n = LIP.node; if (!n || !n.stats) return;
-  if (LIP.tuneAt == null) { LIP.tuneAt = t; LIP.lateSeen = n.stats.late; }
-  if (talking && t - LIP.tuneAt >= 2) {
-    const late = n.stats.late - (LIP.lateSeen || 0); LIP.lateSeen = n.stats.late; LIP.tuneAt = t;
-    if (late < 0) LIP.lateSeen = n.stats.late;              // a new stream reset the count
-    else if (late / 2 > 2 && n.margin < 0.6) LIP.raise = true;
-  }
-  if (!talking) LIP.tuneAt = t;
-  if (LIP.raise && !busy) {
-    LIP.raise = false; const room = n.output.delayTime.maxValue - (n.delay - n.margin) - 0.01;   // the delay line was made with a fixed max length
-    n.margin = Math.min(0.6, room, n.margin + 0.1);
-    n.output.delayTime.setValueAtTime(n.delay, n.ctx.currentTime); LIP.lateSeen = n.stats.late;
-    console.log('lipsync: frames came late, model gets more time now: delay ' + n.delay.toFixed(2) + ' s');
-  }
-}
 function lipsyncApi(on) {
   if (on === undefined) { const n = LIP.node, s = n && n.stats;
-    return { on: LIP.on, ready: !!n, failed: LIP.failed, model: n && n.model, delay: n && +n.delay.toFixed(2), margin: n && +n.margin.toFixed(2),
+    return { on: LIP.on, ready: !!n, failed: LIP.failed, model: n && n.model, voiceDelay: 0,
              late: s && s.late, frames: s && s.frames, msPerFrame: s && s.frames ? +(s.ms / s.frames).toFixed(1) : null }; }
   LIP.on = !!on; try { localStorage.setItem('aiworld_lipsync', LIP.on ? 'on' : 'off'); } catch (e) {}
+  if (!LIP.on && LIP.node) { try { VOICE.inp.disconnect(LIP.node.input); LIP.node.stop(); } catch (e) {} LIP.node = null; }
   if (LIP.on && VOICE.ctx) lipsyncStart(VOICE.ctx);
   return LIP.on;
 }
@@ -566,7 +548,7 @@ function voiceCtx() {
     VOICE.analyser = VOICE.ctx.createAnalyser(); VOICE.analyser.fftSize = 1024; VOICE.analyser.smoothingTimeConstant = 0.3;
     VOICE.analyser.connect(VOICE.ctx.destination);
     VOICE.time = new Float32Array(VOICE.analyser.fftSize); VOICE.freq = new Uint8Array(VOICE.analyser.frequencyBinCount);
-    VOICE.inp = VOICE.ctx.createGain(); VOICE.inp.connect(VOICE.analyser);   // LIPSYNC_V1: every voice source plugs in here; real lip sync slots in between when it is ready
+    VOICE.inp = VOICE.ctx.createGain(); VOICE.inp.connect(VOICE.analyser);   // every voice source plugs in here, straight to the speakers (lip sync only listens on the side)
     lipsyncStart(VOICE.ctx);
   }
   if (VOICE.ctx.state === 'suspended') VOICE.ctx.resume();
@@ -871,7 +853,6 @@ function faceTick(t, dt) {
   FX.glance = Math.max(0, FX.glance - dt * 1.4);
   const talkMouth = L > 0.01 || FX.talkW > 0.05;
   let lipF = talkMouth ? lipsyncFace() : null;   // LIPSYNC_V1: real mouth shapes from the model
-  lipsyncTune(L > 0.02, talkMouth, t);           // LIPSYNC_PHONE_V2
   if (lipF) {   // safety: loud voice but the model's mouth stays shut for 0.8 s = it is not hearing her; use the old mouth for this turn
     const open = Math.max(lipF.jawOpen, lipF.mouthFunnel, lipF.mouthPucker, lipF.mouthLowerDown);
     LIP.deaf = (L > 0.12 && open < 0.03) ? (LIP.deaf || 0) + dt : (open > 0.05 ? 0 : (LIP.deaf || 0));
@@ -1603,6 +1584,9 @@ fetch('moves.json').then(r => r.json()).then(j => { MOCAP.clips = smoothClips(j.
 //   AIWorld.motions(false|true)  -> turn the random idle motions off / on
 //   AIWorld.playMotion('Waving') -> play the first motion whose name contains that text, right now
 const MIXLIB = { list: [], on: true, next: 0, cur: null, used: [], loading: false };
+// PHONE_PURE_V1 (Imran 1 Dec: "very less motion on the phone"): the phone app packs only 12 calm clips (phone/build_www.py)
+// and waits 30-60 s between them. The laptop keeps all 190 and 8-20 s.
+const mixGap = () => (window.AIWorld && window.AIWorld.phone) ? 30 + Math.random() * 30 : 8 + Math.random() * 12;
 fetch('mixamo_motions/index.json').then(r => r.json()).then(j => { MIXLIB.list = (j.clips || []).filter(c => !c.loop); console.log('mixamo motions:', MIXLIB.list.length); }).catch(() => console.warn('mixamo_motions/index.json not loaded'));
 function mixLoad(c, t) {
   MIXLIB.loading = true;
@@ -1635,12 +1619,12 @@ function mixTick(t, idleNow) {
   if (!MOCAP.ready || !MIXLIB.list.length) return false;
   const L = MOCAP.layers.mix;
   if (MIXLIB.cur && L) {                                   // playing: stop near the end, or at once if she has to do something else
-    if (!idleNow || L.t >= MOCAP.clips.mix.duration - 0.4) { MIXLIB.cur = null; MIXLIB.next = t + 8 + Math.random() * 12; return false; }
+    if (!idleNow || L.t >= MOCAP.clips.mix.duration - 0.4) { MIXLIB.cur = null; MIXLIB.next = t + mixGap(); return false; }
     return true;
   }
   if (!MIXLIB.on) return false;
   if (!idleNow) { MIXLIB.next = Math.max(MIXLIB.next, t + 6); return false; }
-  if (!MIXLIB.next) MIXLIB.next = t + 8 + Math.random() * 8;
+  if (!MIXLIB.next) MIXLIB.next = t + mixGap();
   if (t < MIXLIB.next || MIXLIB.loading) return false;
   if (!MIXLIB.pick) {                                           // choose the next clip first, then make room for it
     const fresh = MIXLIB.list.filter(c => !MIXLIB.used.includes(c.file));
@@ -4879,9 +4863,9 @@ window.addEventListener('resize', () => {
       if (!(GL.on && GL.ready && GL.ws && GL.ws.readyState === 1)) return;
       const GLA = window.AIWorld.geminiLive;
       // PHONE_ECHO_GATE_V1 (Imran 1 Dec: "Live voice block her voice"): the phone mic hears her voice from the speaker and Google
-      // takes it as him talking over her, so it cuts her off. While she talks (plus the lip sync delay and 0.6 s of room echo)
+      // takes it as him talking over her, so it cuts her off. While she talks (plus 0.6 s of room echo)
       // the mic sends silence, unless his voice is louder than gateLevel (talking close to the phone still stops her).
-      const busy = herTalking() || ctx.currentTime < (GL.playAt || 0) + (LIP.node ? LIP.node.delay : 0) + 0.6;
+      const busy = herTalking() || ctx.currentTime < (GL.playAt || 0) + 0.6;
       if (GLA.muteWhileTalking && busy) return;   // only if her echo still gets in: she can not be cut off then
       let inp = ev.inputBuffer.getChannelData(0);
       if (GLA.echoGate && busy) { let sq = 0; for (let i = 0; i < inp.length; i++) sq += inp[i] * inp[i];
@@ -5595,27 +5579,6 @@ window.addEventListener('resize', () => {
 </script>
 <script src="phone/phone_ui.js"></script>
 <script>setTimeout(() => document.body.classList.add('ui-ready'), 3000);   // NO_FLASH_V1: if the new look did not load, show the old bar after 3 s
-(function () {   // SOUND_TEST_V1 (Imran 1 Dec: "voice is not coming through"): two buttons (on the phone they sit in More)
-  const bar = document.getElementById('bar'); if (!bar) return;
-  const note = (m) => { console.log('[sound test] ' + m); try { window.dispatchEvent(new CustomEvent('aiworld-note', { detail: m })); } catch (e) {} };
-  const lipText = () => { const L = lipsyncApi(); return !L.on ? 'lip sync off' : L.ready ? 'lip sync on (' + L.model + ', delay ' + L.delay + ' s)' : L.failed ? 'lip sync failed: ' + L.failed : 'lip sync loading'; };
-  // Sound test: a 0.6 s tone through her voice path (same way as her voice: VOICE.inp -> lip sync -> speakers)
-  const t = document.createElement('button'); t.id = 'soundtest'; t.textContent = 'Sound test'; t.title = 'play a short tone the same way her voice plays';
-  t.addEventListener('click', () => {
-    try {
-      const ctx = voiceCtx(); const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 440; g.gain.value = 0.25;
-      o.connect(g); g.connect(VOICE.inp); o.start(); o.stop(ctx.currentTime + 0.6);
-      setTimeout(() => note('Sound test: audio ' + ctx.state + ', ' + lipText() + ', voice speed ' + ((window.AIWorld && window.AIWorld.voiceSpeed) || 1)), 300);
-    } catch (e) { note('Sound test failed: ' + (e && e.message || e)); }
-  });
-  // Lip sync on/off: off = her voice goes straight to the speakers (needs a reload to take the model out of the path)
-  const b = document.createElement('button'); b.id = 'lipbtn';
-  const label = () => { b.textContent = 'Lip sync: ' + (lipsyncApi().on ? 'on' : 'off'); };
-  b.addEventListener('click', () => { const on = !lipsyncApi().on; lipsyncApi(on);
-    if (!on && LIP.node && VOICE.inp) { try { VOICE.inp.disconnect(); VOICE.inp.connect(VOICE.analyser); LIP.node.output.disconnect(); LIP.node = null; } catch (e) {} }
-    label(); note('Lip sync ' + (on ? 'on' : 'off') + ' - ' + lipText()); });
-  label(); bar.appendChild(t); bar.appendChild(b);
-})();
 </script>
 </body>
 </html>

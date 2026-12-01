@@ -34,7 +34,21 @@ for f in ["phone/phone_brain.js", "phone/phone_ui.js", "phone/prompts.json", "Gi
     if os.path.exists(src):
         shutil.copy(src, os.path.join(WWW, os.path.basename(f)))
 # PHONE_MIXAMO_V1: her Mixamo motions (mixamo_motions/index.json + one file per clip) were not in the app, so they never loaded on the phone
+# PHONE_PURE_V1 (Imran 1 Dec: "very less motion on the phone, load faster"): only 12 calm clips go into the app (no dances).
 MIX = os.path.join(ROOT, "mixamo_motions")
+PHONE_CLIPS = ["Idle", "Weight Shift", "Thinking", "Looking Around", "Standing Greeting", "Waving", "Head Nod Yes",
+               "Shrugging", "Happy Hand Gesture", "Blow A Kiss", "Standing Thumbs Up", "Look Over Shoulder"]
 if os.path.isdir(MIX):
-    shutil.copytree(MIX, os.path.join(WWW, "mixamo_motions"))
+    import json
+    idx = json.load(open(os.path.join(MIX, "index.json"), encoding="utf-8"))
+    keep = []
+    for name in PHONE_CLIPS:
+        c = next((c for c in idx["clips"] if c["name"] == name and c.get("kind") != "dance" and not c.get("loop") and c["file"] not in [k["file"] for k in keep]), None)
+        assert c, "phone clip not found: " + name
+        keep.append(c)
+    os.makedirs(os.path.join(WWW, "mixamo_motions"))
+    for c in keep:
+        shutil.copy(os.path.join(MIX, c["file"]), os.path.join(WWW, "mixamo_motions", c["file"]))
+    json.dump(dict(idx, clips=keep), open(os.path.join(WWW, "mixamo_motions", "index.json"), "w", encoding="utf-8"))
+    print("phone motions:", len(keep), "of", len(idx["clips"]))
 print("www ready:", sorted(os.listdir(WWW)))
