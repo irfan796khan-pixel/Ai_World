@@ -4839,6 +4839,9 @@ window.addEventListener('resize', () => {
     let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch (e) { return; }
     if (m.setupComplete) {
       GL.ready = true; GL.retries = 0; status('Live: listening…'); console.log('Gemini Live: connected' + (GL.plain ? ' (plain setup)' : ''));
+      // LISTEN_FIRST_V1 (Imran 1 Dec: "she always begins talking ... which makes my voice not reach her"): no opening line any more;
+      // she waits quietly until he talks. AIWorld.geminiLive.greetFirst = true brings the old opening roast back.
+      if (GL.greet && !GL.handle && !window.AIWorld.geminiLive.greetFirst) GL.greet = false;
       if (GL.greet && !GL.handle) { GL.greet = false; GL.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: '(The person just started a live voice call with you. Greet them with one short, fresh roast.)' }] }], turnComplete: true } })); }
       return;
     }
@@ -5030,7 +5033,7 @@ window.addEventListener('resize', () => {
   if (typeof sayEl !== 'undefined' && sayEl) sayEl.addEventListener('keydown', typedLive, true);
 
   window.AIWorld.geminiLive = { start, stop, isOn: () => GL.on, state: () => ({ on: GL.on, ready: GL.ready, engine: GL.engine, plain: GL.plain, talking: herTalking(), ears: GL.ears }),
-    bargeIn, muteWhileTalking: false, echoGate: !!(window.AIWorld && window.AIWorld.phone), gateLevel: 0.12,   // PHONE_ECHO_GATE_V1 (phone: on)
+    bargeIn, muteWhileTalking: false, greetFirst: false,   // LISTEN_FIRST_V1 echoGate: !!(window.AIWorld && window.AIWorld.phone), gateLevel: 0.12,   // PHONE_ECHO_GATE_V1 (phone: on)
     get ears() { return EARS_PICK; }, set ears(v) { v = String(v || 'auto'); if (!/^(auto|gemini|whisper|browser)$/.test(v)) v = 'auto'; EARS_PICK = v; try { localStorage.setItem('aiworld_live_ears', v); } catch (e) {} },
     note(text) {                                          // TV_AWARE_V1: tell her something without asking for an answer
       if (!(GL.on && GL.ready && GL.ws && GL.ws.readyState === 1)) return false;
