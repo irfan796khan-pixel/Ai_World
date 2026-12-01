@@ -1494,52 +1494,6 @@ function smoothClips(clips) {
   return clips;
 }
 fetch('moves.json').then(r => r.json()).then(j => { MOCAP.clips = smoothClips(j.clips); if (loaded) prepareMocap(); }).catch(e => console.warn('moves.json not loaded — hand-made moves only', e));
-// VIDEO_MOTIONS_V1 (Imran, 30 Nov): 131 idle/gesture motions copied from real Pexels videos (MediaPipe -> Blender,
-// straightened, checked frame by frame). One small file per motion in video_motions/, listed in video_motions/index.json.
-// While she stands idle (no walk, talk, wave or action), every 8-20 s she plays one at random, once, then eases back to idle.
-// Body bones only: the face and mouth are never touched. AIWorld.videoMotions(false) turns it off, (true) on.
-const VIDLIB = { list: [], on: true, next: 0, cur: null, used: [], loading: false };
-fetch('video_motions/index.json').then(r => r.json()).then(j => { VIDLIB.list = j.clips || []; console.log('video motions:', VIDLIB.list.length); }).catch(() => console.warn('video_motions/index.json not loaded'));
-function vidPick() {
-  const fresh = VIDLIB.list.filter(c => !VIDLIB.used.includes(c.file));
-  if (!fresh.length) { VIDLIB.used = []; return VIDLIB.list[Math.floor(Math.random() * VIDLIB.list.length)]; }
-  return fresh[Math.floor(Math.random() * fresh.length)];
-}
-// The video files have no finger tracks (videos cannot see fingers well). Each finger keeps the relaxed curl of the
-// idle clip and turns with its hand:  finger(t) = hand(t) * inverse(hand in idle frame 0) * finger in idle frame 0
-function vidFingers(clip) {
-  const idle = MOCAP.clips.idle; if (!idle) return;
-  const h = new THREE.Quaternion(), h0 = new THREE.Quaternion(), f0 = new THREE.Quaternion(), o = new THREE.Quaternion();
-  for (const key in idle.tracks) {
-    const m = /^(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)\d$/.exec(key); if (!m || clip.tracks[key]) continue;
-    const hand = clip.tracks[m[1] + 'Hand'], ih = idle.tracks[m[1] + 'Hand']; if (!hand || !ih) continue;
-    h0.fromArray(ih, 0).invert(); f0.fromArray(idle.tracks[key], 0);
-    const out = new Array(hand.length);
-    for (let i = 0; i < hand.length; i += 4) { o.copy(h.fromArray(hand, i)).multiply(h0).multiply(f0); out[i] = o.x; out[i + 1] = o.y; out[i + 2] = o.z; out[i + 3] = o.w; }
-    clip.tracks[key] = out;
-  }
-}
-function vidTick(t, idleNow) {
-  if (!MOCAP.ready || !VIDLIB.on || !VIDLIB.list.length) return false;
-  const L = MOCAP.layers.vid;
-  if (VIDLIB.cur && L) {                                   // playing: stop near the end, or at once if she has to do something else
-    if (!idleNow || L.t >= MOCAP.clips.vid.duration - 0.5) { VIDLIB.cur = null; VIDLIB.next = t + 8 + Math.random() * 12; return false; }
-    return true;
-  }
-  if (!idleNow) { VIDLIB.next = Math.max(VIDLIB.next, t + 6); return false; }
-  if (!VIDLIB.next) VIDLIB.next = t + 8 + Math.random() * 8;
-  if (t < VIDLIB.next || VIDLIB.loading) return false;
-  const c = vidPick(); VIDLIB.loading = true;
-  fetch('video_motions/' + c.file).then(r => r.json()).then(clip => {
-    VIDLIB.loading = false; VIDLIB.used.push(c.file); if (VIDLIB.used.length > 40) VIDLIB.used.shift();
-    vidFingers(clip);
-    MOCAP.clips.vid = clip;
-    if (!MOCAP.layers.vid) MOCAP.layers.vid = { t: 0, w: 0, speed: 1 };
-    MOCAP.layers.vid.t = 0; VIDLIB.cur = c;
-  }).catch(() => { VIDLIB.loading = false; VIDLIB.next = t + 20; });
-  VIDLIB.next = t + 1e9;                                   // wait for this one to load and play
-  return false;
-}
 const gl = (obj) => girl.quaternion.clone().invert().multiply(obj.getWorldQuaternion(new THREE.Quaternion()));
 function captureTPose() {
   girl.updateMatrixWorld(true);
@@ -1625,7 +1579,6 @@ function mocapTick(t, dt) {
   else if (turning) { want = 'walking'; speed = 0.85; }            // small steps while she turns on the spot
   else if (act.waving > 0) want = 'waving';
   else if (FX.talkW > 0.3) want = 'talking';          // stays on through the short pauses between sentences
-  if (vidTick(t, want === 'idle' && !a)) want = 'vid';   // VIDEO_MOTIONS_V1: a real-video motion while she stands idle
   if (want !== 'talking') MOCAP.talkOn = false;
   for (const k in MOCAP.layers) {
     const L = MOCAP.layers[k];
@@ -1703,7 +1656,6 @@ window.AIWorld = {
   talking: () => FX.talking || FX.level > 0.05,
   get moodStrength() { return MOOD_STRENGTH; }, set moodStrength(v) { MOOD_STRENGTH = Math.max(0, +v || 0); },
   reply: handleReply,         // AIWorld.reply({response, emotion:'amused', animation:'wave' | actions:[...], audio: blob})
-  videoMotions(on) { if (on !== undefined) VIDLIB.on = !!on; return { on: VIDLIB.on, count: VIDLIB.list.length, playing: VIDLIB.cur && VIDLIB.cur.label }; },
   onFrame: []                 // push functions (t, dt) => {...} to run every frame
 };
 // FACE_CLIPS_V1: ?faces=1 shows a button for every face motion (bottom left), to try them
