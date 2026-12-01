@@ -568,10 +568,182 @@ function setMood(name, amount, seconds) {
   name = String(name || 'neutral').toLowerCase();
   if (!MOODS[name]) { console.warn('AIWorld: unknown mood "' + name + '" — using neutral. Moods:', Object.keys(MOODS).join(', ')); name = 'neutral'; }
   if (name !== FX.mood && Math.random() < 0.6) FX.blinkIn = Math.min(FX.blinkIn, 0.15);   // people often blink when their face changes
+  if (name !== FX.mood && FCLIP.onset && MOOD_ONSET[name] && !(act.cur && act.cur._kind)) playFace(MOOD_ONSET[name], amount === undefined ? 1 : clamp01(amount));   // FACE_CLIPS_V1: the face MOVES into the new mood
   FX.mood = name; FX.moodAmt = amount === undefined ? 1 : clamp01(amount);
   FX.moodUntil = seconds ? clock.elapsedTime + seconds : 0;
 }
 function gesture(kind) { FX.gesture = kind; FX.gestureT = 0; }   // 'nod' | 'shake' | 'shrug' (head tilt, for the brain)
+
+// ============================================================================
+// FACE_CLIPS_V1: face MOTIONS (the face moves over time, like a body clip), not just a still mood.
+//   Each clip = keys [seconds, {shape: value}] + optional "wave" (fast repeat, e.g. laugh bounces, chin tremble) + optional head moves.
+//   Shapes not named in a key are 0 at that key. Between keys the values glide smoothly.
+//   The clip fades in (0.1 s) over her face and fades out (0.3 s) into her current mood, so she never snaps.
+//   While she talks, the clip leaves her mouth alone (the voice drives the mouth) and only moves brows, eyes, cheeks, nose, head.
+//   AIWorld.playFace('laugh')   AIWorld.playFace('wink', 0.6)   AIWorld.stopFace()   AIWorld.faceClips()
+//   A new brain emotion plays its start clip by itself (surprised -> gasp, sad -> pout, ...), see MOOD_ONSET.
+//   Try them all: open the page with ?faces=1 (a row of buttons, bottom left).
+// ============================================================================
+const FACE_CLIPS = {
+  gasp: { dur: 2.0, head: [[0, [0, 0, 0]], [0.15, [-0.07, 0, 0]], [1.3, [-0.05, 0, 0]], [2.0, [0, 0, 0]]], keys: [
+    [0, {}],
+    [0.12, { eyeWideLeft: 1, eyeWideRight: 1, browInnerUp: 1, browOuterUpLeft: 1, browOuterUpRight: 1, jawOpen: .5, mouthFunnel: .8, mouthLowerDown: .2 }],
+    [0.9, { eyeWideLeft: .9, eyeWideRight: .9, browInnerUp: .9, browOuterUpLeft: .9, browOuterUpRight: .9, jawOpen: .4, mouthFunnel: .7, mouthLowerDown: .15 }],
+    [1.5, { eyeWideLeft: .4, eyeWideRight: .4, browInnerUp: .5, browOuterUpLeft: .4, browOuterUpRight: .4, jawOpen: .12, mouthFunnel: .25 }],
+    [2.0, {}]] },
+  laugh: { dur: 2.6, head: [[0, [0, 0, 0]], [0.3, [-0.1, 0, 0.03]], [2.0, [-0.08, 0, -0.02]], [2.6, [0, 0, 0]]],
+    wave: [{ k: 'jawOpen', amp: .17, hz: 4.6, from: .3, to: 2.1 }, { k: 'cheekSquintLeft', amp: .08, hz: 4.6, from: .3, to: 2.1 }, { k: 'cheekSquintRight', amp: .08, hz: 4.6, from: .3, to: 2.1 }], keys: [
+    [0, {}],
+    [0.3, { mouthSmileLeft: 1, mouthSmileRight: 1, cheekSquintLeft: .9, cheekSquintRight: .9, eyeSquintLeft: .8, eyeSquintRight: .8, eyeBlinkLeft: .55, eyeBlinkRight: .55, mouthUpperUp: .5, jawOpen: .4, browOuterUpLeft: .3, browOuterUpRight: .3 }],
+    [2.1, { mouthSmileLeft: 1, mouthSmileRight: 1, cheekSquintLeft: .9, cheekSquintRight: .9, eyeSquintLeft: .8, eyeSquintRight: .8, eyeBlinkLeft: .6, eyeBlinkRight: .6, mouthUpperUp: .5, jawOpen: .35, browOuterUpLeft: .3, browOuterUpRight: .3 }],
+    [2.6, { mouthSmileLeft: .5, mouthSmileRight: .5, cheekSquintLeft: .3, cheekSquintRight: .3 }]] },
+  giggle: { dur: 1.6, head: [[0, [0, 0, 0]], [0.25, [0.06, 0, 0.06]], [1.2, [0.04, 0, 0.05]], [1.6, [0, 0, 0]]],
+    wave: [{ k: 'cheekSquintLeft', amp: .12, hz: 6, from: .25, to: 1.2 }, { k: 'cheekSquintRight', amp: .12, hz: 6, from: .25, to: 1.2 }, { k: 'mouthSmileLeft', amp: .08, hz: 6, from: .25, to: 1.2 }], keys: [
+    [0, {}],
+    [0.25, { mouthSmileLeft: .85, mouthSmileRight: .85, mouthClose: .35, mouthPucker: .1, cheekSquintLeft: .7, cheekSquintRight: .7, eyeSquintLeft: .6, eyeSquintRight: .6, eyeBlinkLeft: .35, eyeBlinkRight: .35 }],
+    [1.2, { mouthSmileLeft: .8, mouthSmileRight: .8, mouthClose: .3, cheekSquintLeft: .6, cheekSquintRight: .6, eyeSquintLeft: .5, eyeSquintRight: .5, eyeBlinkLeft: .3, eyeBlinkRight: .3 }],
+    [1.6, {}]] },
+  wink: { dur: 1.3, head: [[0, [0, 0, 0]], [0.2, [-0.02, 0, 0.08]], [0.9, [-0.02, 0, 0.07]], [1.3, [0, 0, 0]]], keys: [
+    [0, {}],
+    [0.12, { eyeBlinkLeft: 1, cheekSquintLeft: .8, mouthSmileLeft: .9, mouthLeft: .2, browDownLeft: .35, browOuterUpRight: .4, mouthSmileRight: .3 }],
+    [0.4, { eyeBlinkLeft: 1, cheekSquintLeft: .8, mouthSmileLeft: .9, mouthLeft: .2, browDownLeft: .35, browOuterUpRight: .4, mouthSmileRight: .3 }],
+    [0.6, { cheekSquintLeft: .4, mouthSmileLeft: .75, mouthSmileRight: .35, browOuterUpRight: .25 }],
+    [1.3, {}]] },
+  smirk: { dur: 2.4, head: [[0, [0, 0, 0]], [0.4, [-0.03, 0.05, 0.06]], [1.9, [-0.03, 0.05, 0.06]], [2.4, [0, 0, 0]]], keys: [
+    [0, {}],
+    [0.45, { mouthSmileLeft: .9, mouthLeft: .45, cheekSquintLeft: .55, eyeSquintLeft: .35, browOuterUpRight: .8, browDownLeft: .3 }],
+    [1.9, { mouthSmileLeft: .85, mouthLeft: .4, cheekSquintLeft: .5, eyeSquintLeft: .3, browOuterUpRight: .7, browDownLeft: .25 }],
+    [2.4, {}]] },
+  eyeroll: { dur: 2.2, head: [[0, [0, 0, 0]], [0.35, [-0.1, 0.06, -0.07]], [0.9, [-0.08, -0.04, 0.05]], [1.5, [0.02, 0, 0]], [2.2, [0, 0, 0]]], keys: [
+    [0, {}],
+    [0.3, { eyeWideLeft: .7, eyeWideRight: .7, browOuterUpLeft: .8, browOuterUpRight: .8, browInnerUp: .4, mouthPucker: .3, mouthLeft: .2 }],
+    [0.9, { eyeWideLeft: .5, eyeWideRight: .5, browOuterUpLeft: .6, browOuterUpRight: .6, mouthPucker: .3, mouthRight: .25 }],
+    [1.15, { eyeBlinkLeft: .9, eyeBlinkRight: .9, browDownLeft: .2, browDownRight: .2, mouthPucker: .2 }],
+    [1.4, { eyeSquintLeft: .3, eyeSquintRight: .3, browDownLeft: .3, browDownRight: .3, mouthPress: 0, mouthClose: .3, cheekPuff: .25 }],
+    [2.2, {}]] },
+  sigh: { dur: 2.6, head: [[0, [0, 0, 0]], [0.7, [-0.05, 0, 0]], [1.6, [0.09, 0, 0]], [2.6, [0, 0, 0]]], keys: [
+    [0, {}],
+    [0.7, { cheekPuff: .7, mouthClose: .4, browInnerUp: .5, eyeWideLeft: .2, eyeWideRight: .2 }],
+    [1.2, { mouthFunnel: .45, mouthPucker: .3, jawOpen: .12, eyeBlinkLeft: .5, eyeBlinkRight: .5, browInnerUp: .6, mouthShrugLower: .3 }],
+    [1.9, { eyeBlinkLeft: .4, eyeBlinkRight: .4, browInnerUp: .4, mouthFrownLeft: .25, mouthFrownRight: .25 }],
+    [2.6, {}]] },
+  pout: { dur: 2.6, head: [[0, [0, 0, 0]], [0.5, [0.08, 0, 0.04]], [2.1, [0.07, 0, 0.04]], [2.6, [0, 0, 0]]],
+    wave: [{ k: 'mouthShrugLower', amp: .1, hz: 7, from: .6, to: 2.0 }], keys: [
+    [0, {}],
+    [0.5, { browInnerUp: 1, browDownLeft: .25, browDownRight: .25, mouthFrownLeft: .9, mouthFrownRight: .9, mouthShrugLower: .8, mouthPucker: .3, eyeSquintLeft: .2, eyeSquintRight: .2 }],
+    [2.0, { browInnerUp: .95, browDownLeft: .2, browDownRight: .2, mouthFrownLeft: .85, mouthFrownRight: .85, mouthShrugLower: .75, mouthPucker: .25, eyeBlinkLeft: .2, eyeBlinkRight: .2 }],
+    [2.6, {}]] },
+  huff: { dur: 2.2, head: [[0, [0, 0, 0]], [0.15, [0.06, 0, 0]], [0.9, [0.04, 0, 0]], [1.3, [-0.03, 0.06, 0]], [2.2, [0, 0, 0]]], keys: [
+    [0, {}],
+    [0.15, { browDownLeft: 1, browDownRight: 1, eyeSquintLeft: .6, eyeSquintRight: .6, noseSneerLeft: .6, noseSneerRight: .6, mouthClose: .5, mouthFrownLeft: .4, mouthFrownRight: .4 }],
+    [0.8, { browDownLeft: 1, browDownRight: 1, eyeSquintLeft: .6, eyeSquintRight: .6, noseSneerLeft: .7, noseSneerRight: .7, cheekPuff: .8, mouthClose: .5 }],
+    [1.1, { browDownLeft: .9, browDownRight: .9, eyeSquintLeft: .5, eyeSquintRight: .5, noseSneerLeft: .9, noseSneerRight: .9, mouthFunnel: .35, jawOpen: .1 }],
+    [1.6, { browDownLeft: .8, browDownRight: .8, eyeSquintLeft: .4, eyeSquintRight: .4, noseSneerLeft: .3, noseSneerRight: .3, mouthFrownLeft: .5, mouthFrownRight: .5 }],
+    [2.2, {}]] },
+  disgust: { dur: 2.2, head: [[0, [0, 0, 0]], [0.3, [-0.06, -0.08, 0]], [1.7, [-0.05, -0.07, 0]], [2.2, [0, 0, 0]]], keys: [
+    [0, {}],
+    [0.3, { noseSneerLeft: 1, noseSneerRight: .9, mouthUpperUp: .7, browDownLeft: .6, browDownRight: .55, eyeSquintLeft: .55, eyeSquintRight: .5, mouthFrownLeft: .4, mouthFrownRight: .4, mouthStretchLeft: .4, mouthStretchRight: .35, cheekSquintLeft: .4 }],
+    [1.7, { noseSneerLeft: .9, noseSneerRight: .8, mouthUpperUp: .6, browDownLeft: .5, browDownRight: .5, eyeSquintLeft: .5, eyeSquintRight: .45, mouthFrownLeft: .35, mouthFrownRight: .35, mouthStretchLeft: .35, mouthStretchRight: .3 }],
+    [2.2, {}]] },
+  kiss: { dur: 1.9, head: [[0, [0, 0, 0]], [0.3, [-0.02, 0, 0.06]], [1.2, [-0.02, 0, 0.06]], [1.9, [0, 0, 0]]], keys: [
+    [0, {}],
+    [0.3, { mouthPucker: 1, mouthFunnel: .2, eyeBlinkLeft: .8, eyeBlinkRight: .8, browInnerUp: .3, cheekSquintLeft: .3, cheekSquintRight: .3 }],
+    [0.85, { mouthPucker: 1, mouthFunnel: .2, eyeBlinkLeft: .85, eyeBlinkRight: .85, browInnerUp: .3, cheekSquintLeft: .3, cheekSquintRight: .3 }],
+    [1.0, { jawOpen: .08, mouthSmileLeft: .6, mouthSmileRight: .6, cheekSquintLeft: .5, cheekSquintRight: .5 }],
+    [1.9, {}]] },
+  thinking: { dur: 3.2, head: [[0, [0, 0, 0]], [0.5, [-0.08, 0.14, 0.08]], [2.6, [-0.07, 0.12, 0.08]], [3.2, [0, 0, 0]]],
+    wave: [{ k: 'mouthRight', amp: .12, hz: 0.8, from: .6, to: 2.6 }], keys: [
+    [0, {}],
+    [0.5, { browDownLeft: .6, browOuterUpRight: .9, mouthRight: .45, mouthPucker: .35, eyeSquintLeft: .4, eyeSquintRight: .2, mouthClose: .2 }],
+    [2.6, { browDownLeft: .55, browOuterUpRight: .8, mouthRight: .4, mouthPucker: .3, eyeSquintLeft: .35, eyeSquintRight: .15, mouthClose: .2 }],
+    [3.2, {}]] },
+  shy: { dur: 2.6, head: [[0, [0, 0, 0]], [0.5, [0.1, -0.08, 0.1]], [2.0, [0.09, -0.07, 0.09]], [2.6, [0, 0, 0]]], keys: [
+    [0, {}],
+    [0.5, { mouthSmileLeft: .55, mouthSmileRight: .45, mouthClose: .3, eyeBlinkLeft: .45, eyeBlinkRight: .45, cheekSquintLeft: .45, cheekSquintRight: .4, browInnerUp: .45 }],
+    [2.0, { mouthSmileLeft: .6, mouthSmileRight: .5, mouthClose: .3, eyeBlinkLeft: .4, eyeBlinkRight: .4, cheekSquintLeft: .45, cheekSquintRight: .4, browInnerUp: .4 }],
+    [2.6, {}]] },
+  scared: { dur: 2.2, head: [[0, [0, 0, 0]], [0.15, [-0.06, 0, 0]], [1.7, [-0.05, 0, 0]], [2.2, [0, 0, 0]]],
+    wave: [{ k: 'mouthStretchLeft', amp: .1, hz: 9, from: .2, to: 1.7 }, { k: 'mouthStretchRight', amp: .1, hz: 9, from: .2, to: 1.7 }, { k: 'browInnerUp', amp: .06, hz: 9, from: .2, to: 1.7 }], keys: [
+    [0, {}],
+    [0.15, { eyeWideLeft: 1, eyeWideRight: 1, browInnerUp: 1, browOuterUpLeft: .5, browOuterUpRight: .5, mouthStretchLeft: .7, mouthStretchRight: .7, jawOpen: .2, mouthLowerDown: .4, mouthUpperUp: .2 }],
+    [1.7, { eyeWideLeft: .9, eyeWideRight: .9, browInnerUp: .9, browOuterUpLeft: .4, browOuterUpRight: .4, mouthStretchLeft: .6, mouthStretchRight: .6, jawOpen: .15, mouthLowerDown: .3 }],
+    [2.2, {}]] },
+  yawn: { dur: 3.4, head: [[0, [0, 0, 0]], [1.2, [-0.12, 0, 0.03]], [2.4, [-0.1, 0, 0.02]], [3.4, [0, 0, 0]]], keys: [
+    [0, {}],
+    [1.0, { jawOpen: .85, mouthFunnel: .35, eyeBlinkLeft: .85, eyeBlinkRight: .85, eyeSquintLeft: .5, eyeSquintRight: .5, browInnerUp: .6, browOuterUpLeft: .4, browOuterUpRight: .4, noseSneerLeft: .2, noseSneerRight: .2 }],
+    [2.1, { jawOpen: .95, mouthFunnel: .3, eyeBlinkLeft: .95, eyeBlinkRight: .95, eyeSquintLeft: .55, eyeSquintRight: .55, browInnerUp: .7, browOuterUpLeft: .4, browOuterUpRight: .4, noseSneerLeft: .2, noseSneerRight: .2 }],
+    [2.7, { mouthClose: .3, eyeBlinkLeft: .5, eyeBlinkRight: .5, mouthPucker: .2 }],
+    [3.4, {}]] },
+  cringe: { dur: 2.0, head: [[0, [0, 0, 0]], [0.2, [-0.05, -0.1, -0.06]], [1.5, [-0.04, -0.08, -0.05]], [2.0, [0, 0, 0]]], keys: [
+    [0, {}],
+    [0.2, { eyeSquintLeft: 1, eyeSquintRight: 1, eyeBlinkLeft: .6, eyeBlinkRight: .6, mouthStretchLeft: .9, mouthStretchRight: .9, mouthUpperUp: .5, mouthLowerDown: .5, browDownLeft: .5, browDownRight: .5, noseSneerLeft: .4, noseSneerRight: .4, cheekSquintLeft: .5, cheekSquintRight: .5 }],
+    [1.5, { eyeSquintLeft: .9, eyeSquintRight: .9, eyeBlinkLeft: .5, eyeBlinkRight: .5, mouthStretchLeft: .8, mouthStretchRight: .8, mouthUpperUp: .45, mouthLowerDown: .45, browDownLeft: .45, browDownRight: .45, noseSneerLeft: .35, noseSneerRight: .35 }],
+    [2.0, {}]] },
+  proud: { dur: 2.4, head: [[0, [0, 0, 0]], [0.4, [-0.1, 0, 0.03]], [1.9, [-0.09, 0, 0.03]], [2.4, [0, 0, 0]]], keys: [
+    [0, {}],
+    [0.4, { mouthSmileLeft: .75, mouthSmileRight: .75, mouthClose: .35, eyeBlinkLeft: .35, eyeBlinkRight: .35, browOuterUpLeft: .4, browOuterUpRight: .4, cheekSquintLeft: .3, cheekSquintRight: .3 }],
+    [1.9, { mouthSmileLeft: .7, mouthSmileRight: .7, mouthClose: .3, eyeBlinkLeft: .3, eyeBlinkRight: .3, browOuterUpLeft: .35, browOuterUpRight: .35, cheekSquintLeft: .3, cheekSquintRight: .3 }],
+    [2.4, {}]] },
+  beam: { dur: 2.0, head: [[0, [0, 0, 0]], [0.3, [-0.05, 0, 0.04]], [1.5, [-0.04, 0, 0.03]], [2.0, [0, 0, 0]]], keys: [
+    [0, {}],
+    [0.3, { mouthSmileLeft: 1, mouthSmileRight: 1, cheekSquintLeft: .8, cheekSquintRight: .8, eyeSquintLeft: .4, eyeSquintRight: .4, browOuterUpLeft: .5, browOuterUpRight: .5, browInnerUp: .3, mouthUpperUp: .35, jawOpen: .25 }],
+    [1.5, { mouthSmileLeft: .9, mouthSmileRight: .9, cheekSquintLeft: .7, cheekSquintRight: .7, eyeSquintLeft: .35, eyeSquintRight: .35, browOuterUpLeft: .35, browOuterUpRight: .35, mouthUpperUp: .3, jawOpen: .18 }],
+    [2.0, {}]] },
+  huh: { dur: 2.2, head: [[0, [0, 0, 0]], [0.3, [0, 0, 0.12]], [1.0, [0, 0, -0.06]], [1.7, [0, 0, 0.08]], [2.2, [0, 0, 0]]], keys: [
+    [0, {}],
+    [0.3, { browDownLeft: .7, browOuterUpRight: 1, mouthLeft: .4, eyeSquintLeft: .4 }],
+    [0.5, { browDownLeft: .7, browOuterUpRight: 1, mouthLeft: .4, eyeSquintLeft: .4, eyeBlinkLeft: 1, eyeBlinkRight: 1 }],
+    [0.65, { browDownLeft: .7, browOuterUpRight: 1, mouthLeft: .4, eyeSquintLeft: .4 }],
+    [1.1, { browDownRight: .7, browOuterUpLeft: 1, mouthRight: .45, eyeSquintRight: .4, jawOpen: .08 }],
+    [1.7, { browDownRight: .6, browOuterUpLeft: .9, mouthRight: .4, eyeSquintRight: .35 }],
+    [2.2, {}]] }
+};
+FACE_CLIPS.surprise = FACE_CLIPS.gasp; FACE_CLIPS.eye_roll = FACE_CLIPS.eyeroll; FACE_CLIPS.ew = FACE_CLIPS.disgust; FACE_CLIPS.think = FACE_CLIPS.thinking;
+FACE_CLIPS.blush = FACE_CLIPS.shy; FACE_CLIPS.smug = FACE_CLIPS.proud; FACE_CLIPS.smile = FACE_CLIPS.beam; FACE_CLIPS.confused = FACE_CLIPS.huh; FACE_CLIPS.sad = FACE_CLIPS.pout; FACE_CLIPS.angry = FACE_CLIPS.huff;
+// when the brain switches her to a NEW emotion, this clip plays first, then she rests in that mood
+const MOOD_ONSET = { happy: 'beam', laugh: 'laugh', laughing: 'laugh', amused: 'smirk', sassy: 'smirk', annoyed: 'huff', angry: 'huff', mad: 'huff', confused: 'huh', skeptical: 'thinking',
+                     sad: 'pout', surprised: 'gasp', shocked: 'gasp', ew: 'disgust', unimpressed: 'eyeroll', bored: 'sigh' };
+let FACE_CLIP_STRENGTH = 0.75;            // 1 = full, lower = softer. Change live: AIWorld.faceClipStrength = 0.6
+const FCLIP = { cur: null, t: 0, amt: 1, used: null, onset: true };
+for (const c of Object.values(FACE_CLIPS)) if (!c._used) {
+  c._used = new Set(); for (const [, kv] of c.keys) for (const k in kv) if (ALL_FACE.includes(k)) c._used.add(k); for (const w of c.wave || []) c._used.add(w.k);
+}
+function playFace(name, amount) {
+  const c = FACE_CLIPS[String(name || '').toLowerCase()];
+  if (!c) { console.warn('AIWorld: no face clip "' + name + '". Clips:', faceClipNames().join(', ')); return false; }
+  FCLIP.cur = c; FCLIP.t = 0; FCLIP.amt = amount === undefined ? 1 : clamp01(amount); FCLIP.name = String(name).toLowerCase();
+  return true;
+}
+function stopFace() { FCLIP.cur = null; }
+function faceClipNames() { const seen = new Set(), out = []; for (const [n, c] of Object.entries(FACE_CLIPS)) if (!seen.has(c)) { seen.add(c); out.push(n); } return out; }
+const smooth01 = (u) => u * u * (3 - 2 * u);
+function sampleKeys(keys, T, isHead) {   // value(s) at time T, gliding smoothly between keys
+  let i = 0; while (i < keys.length - 2 && T >= keys[i + 1][0]) i++;
+  const [ta, a] = keys[i], [tb, b] = keys[Math.min(i + 1, keys.length - 1)];
+  const u = tb > ta ? smooth01(clamp01((T - ta) / (tb - ta))) : 1;
+  if (isHead) return [0, 1, 2].map(j => a[j] + (b[j] - a[j]) * u);
+  return (k) => (a[k] || 0) + ((b[k] || 0) - (a[k] || 0)) * u;
+}
+// called inside faceTick, after the other layers: mixes the clip over the face targets and returns the head move
+function faceClipLayer(tgt, dt, mouthBusy) {
+  const c = FCLIP.cur; if (!c) return null;
+  FCLIP.t += dt; const T = FCLIP.t;
+  if (T >= c.dur) { FCLIP.cur = null; return null; }
+  const w = Math.min(1, T / 0.1) * Math.min(1, (c.dur - T) / 0.3);   // fade in, fade out into the mood
+  const s = FACE_CLIP_STRENGTH * FCLIP.amt;
+  const val = sampleKeys(c.keys, T, false);
+  for (const k of c._used) {
+    if (mouthBusy && /^(jaw|mouth)/.test(k)) continue;              // talking or a clumsy move owns the mouth
+    let v = val(k);
+    for (const wv of c.wave || []) if (wv.k === k && T > wv.from && T < wv.to) {
+      const e = Math.min(1, (T - wv.from) / 0.2, (wv.to - T) / 0.2);
+      v += wv.amp * e * Math.sin((T - wv.from) * wv.hz * Math.PI * 2);
+    }
+    tgt[k] = (tgt[k] || 0) * (1 - w) + clamp01(v * s) * w;
+  }
+  const h = c.head ? sampleKeys(c.head, T, true) : [0, 0, 0];
+  return { w, used: c._used, head: [h[0] * w * FCLIP.amt, h[1] * w * FCLIP.amt, h[2] * w * FCLIP.amt] };
+}
 
 function faceTick(t, dt) {
   if (!loaded || window.AIWorld.idle === false) return;   // idle off = someone else drives the face (e.g. Audio2Face)
@@ -642,13 +814,16 @@ function faceTick(t, dt) {
     if (FX.action.blink !== undefined) { tgt.eyeBlinkLeft = FX.action.blink; tgt.eyeBlinkRight = FX.action.blink; }
   }
 
+  // 5. FACE_CLIPS_V1: a face motion clip on top (the voice or a clumsy move keeps the mouth)
+  const clip = faceClipLayer(tgt, dt, L > 0.01 || FX.talking || !!FX.action);
+
   // smooth everything toward the target, so nothing snaps
   for (const k of ALL_FACE) {
     const target = clamp01(tgt[k] || 0);
     const fast = k === 'eyeBlinkLeft' || k === 'eyeBlinkRight' || FX.action;
     const mouth = L > 0.01 && /^(jaw|mouth)/.test(k);
     const c = FX.cur[k] || 0;
-    const rate = mouth ? (target > c ? 26 : 16) : 7;       // mouth: quick but smooth (no puppet snapping)
+    const rate = mouth ? (target > c ? 26 : 16) : (clip && clip.used.has(k) ? 20 : 7);   // mouth: quick but smooth (no puppet snapping); a face clip moves quickly
     FX.cur[k] = fast ? target : c + (target - c) * (1 - Math.exp(-dt * rate));
     setMorph(k, FX.cur[k]);
   }
@@ -660,6 +835,7 @@ function faceTick(t, dt) {
   hx += 0.025 * FX.talkW * wobble(t, 0.55, 0.9);                               // talking: slow, easy head movement (no fast shaking)
   hy += FX.talkW * (0.05 * wobble(t, 0.33, 0.61)) + FX.glanceY * Math.sin(Math.PI * Math.min(1, (1 - FX.glance) * 1.4)) * (FX.glance > 0 ? 1 : 0);
   hz += 0.03 * FX.talkW * wobble(t, 0.27, 0.47);
+  if (clip) { hx += clip.head[0]; hy += clip.head[1]; hz += clip.head[2]; }   // FACE_CLIPS_V1 head move
   if (FX.gesture) {
     FX.gestureT += dt; const g = FX.gestureT, fade = 1 - clamp01((g - 0.9) / 0.3);
     if (FX.gesture === 'nod') hx += 0.14 * Math.sin(g * 10) * fade;
@@ -677,11 +853,13 @@ const ANIM_TO_ACTION = { wave: [{ face: 'camera' }, { wave: 2 }], arguing: [{ bo
 async function handleReply(r) {
   if (!r) return;
   if (r.emotion) setMood(r.emotion);
+  if (r.expression) playFace(r.expression);   // FACE_CLIPS_V1: {expression:'wink'}
   if (Array.isArray(r.actions)) window.AIWorld.act(r.actions);
   else if (r.animation) {
     const a = ANIM_TO_ACTION[r.animation];
     if (a === 'nod' || a === 'shake' || a === 'shrug') gesture(a);
     else if (Array.isArray(a)) window.AIWorld.act(a);
+    else if (a === undefined && FACE_CLIPS[r.animation]) playFace(r.animation);
     else if (a === undefined) console.warn('AIWorld: no body move for animation "' + r.animation + '" yet');
   }
   if (r.audio) await speak(r.audio);
@@ -1514,6 +1692,11 @@ window.AIWorld = {
   mood: setMood,              // AIWorld.mood('happy')  or  AIWorld.mood('annoyed', 0.6, 3)  (strength 0..1, seconds then back to neutral)
   moods: () => Object.keys(MOODS),
   gesture,                    // AIWorld.gesture('nod') | AIWorld.gesture('shake')
+  playFace,                   // FACE_CLIPS_V1: AIWorld.playFace('laugh') | ('wink', 0.6)  — a face motion (moves over time), then back to her mood
+  stopFace,
+  faceClips: faceClipNames,   // AIWorld.faceClips() — names of all face motions
+  get faceClipStrength() { return FACE_CLIP_STRENGTH; }, set faceClipStrength(v) { FACE_CLIP_STRENGTH = Math.max(0, +v || 0); },
+  get moodOnset() { return FCLIP.onset; }, set moodOnset(v) { FCLIP.onset = !!v; },   // false = a new mood fades in still, without its start clip
   speak,                      // await AIWorld.speak(blobOrUrl) — plays her voice, mouth/brows/head follow the sound
   stopSpeaking,
   speakLevel(v) { FX.extLevel = (v === null || v === undefined) ? null : clamp01(v); },   // if the voice plays somewhere else: feed loudness 0..1 each frame, null to stop
@@ -1523,6 +1706,18 @@ window.AIWorld = {
   videoMotions(on) { if (on !== undefined) VIDLIB.on = !!on; return { on: VIDLIB.on, count: VIDLIB.list.length, playing: VIDLIB.cur && VIDLIB.cur.label }; },
   onFrame: []                 // push functions (t, dt) => {...} to run every frame
 };
+// FACE_CLIPS_V1: ?faces=1 shows a button for every face motion (bottom left), to try them
+if (new URLSearchParams(location.search).get('faces') === '1') {
+  const bar = document.createElement('div');
+  bar.style.cssText = 'position:fixed;left:8px;bottom:70px;z-index:50;display:flex;flex-wrap:wrap;gap:4px;max-width:60vw';
+  for (const n of faceClipNames()) {
+    const b = document.createElement('button'); b.textContent = n;
+    b.style.cssText = 'font:12px system-ui;padding:4px 8px;border-radius:12px;border:0;background:#fff8;cursor:pointer';
+    b.onclick = (ev) => { ev.stopPropagation(); playFace(n); };
+    bar.appendChild(b);
+  }
+  document.body.appendChild(bar);
+}
 
 // ============================================================================
 // 5. QUICK REPLIES (instant answers, no brain needed), TALK BAR, CLIP RECORDER
@@ -1954,6 +2149,7 @@ function runQuick(e) {
   const text = pickSay(e);
   if (e.mood) setMood(e.mood);
   if (e.gesture) gesture(e.gesture);
+  if (e.expression) playFace(e.expression);
   if (Array.isArray(e.actions) && e.actions.length) { window.AIWorld.stop(); window.AIWorld.act(e.actions); }
   talkWhenStill(text);
   return { entry: e, say: text };
