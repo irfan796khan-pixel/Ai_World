@@ -33,4 +33,8 @@ for f in ["phone/phone_brain.js", "phone/phone_ui.js", "phone/prompts.json", "Gi
     src = os.path.join(ROOT, f)
     if os.path.exists(src):
         shutil.copy(src, os.path.join(WWW, os.path.basename(f)))
+# PHONE_MIXAMO_V1: her Mixamo motions (mixamo_motions/index.json + one file per clip) were not in the app, so they never loaded on the phone
+MIX = os.path.join(ROOT, "mixamo_motions")
+if os.path.isdir(MIX):
+    shutil.copytree(MIX, os.path.join(WWW, "mixamo_motions"))
 print("www ready:", sorted(os.listdir(WWW)))

@@ -472,6 +472,48 @@ const ALL_FACE = ['jawOpen', 'mouthClose', 'mouthFunnel', 'mouthPucker', 'mouthS
   'mouthUpperUp', 'mouthLowerDown', 'mouthShrugLower'];
 const wobble = (t, a, b) => Math.sin(t * a + FX.seed) * 0.6 + Math.sin(t * b + FX.seed * 1.7) * 0.4;   // smooth "random" -1..1
 
+// LIPSYNC_V1 (Imran 1 Dec: "her mouth needs real lip sync"): callable-lipsync (github.com/callabledev/callable-lipsync, Apache 2.0).
+// A small AI model listens to her voice and gives ARKit face values (jaw, lips, cheeks) for each moment; her face has 31 of them.
+// Her voice goes: source -> VOICE.inp -> LIP.node (the model hears it, then plays it 0.3 s later) -> VOICE.analyser -> speakers.
+// The model and ONNX Runtime come from the jsDelivr CDN. Laptop: 'tiny' (17.7 MB, best lips). Phone: 'nano' (2.5 MB, light on the CPU).
+// If it can not load, nothing changes: the old loudness mouth stays. AIWorld.lipsync(false) turns it off (kept in this browser).
+const LIP = { node: null, on: (() => { try { return localStorage.getItem('aiworld_lipsync') !== 'off'; } catch (e) { return true; } })(), idx: null, w: null, failed: null };
+const LIP_GAIN = { jawOpen: 1.0, mouthClose: 1.0, mouthFunnel: 1.0, mouthPucker: 1.0, mouthSmileLeft: 0.8, mouthSmileRight: 0.8, mouthFrownLeft: 0.8, mouthFrownRight: 0.8,
+  mouthLeft: 1.0, mouthRight: 1.0, mouthStretchLeft: 0.45, mouthStretchRight: 0.45, mouthShrugLower: 1.0, mouthUpperUp: 1.0, mouthLowerDown: 1.0,
+  cheekPuff: 0.4, cheekSquintLeft: 0.8, cheekSquintRight: 0.8, noseSneerLeft: 0.6, noseSneerRight: 0.6 };
+function lipsyncStart(ctx) {
+  if (!LIP.on || LIP.node || LIP.loading || !ctx.audioWorklet) return;
+  LIP.loading = true;
+  const model = window.AIWorld && window.AIWorld.phone ? 'nano' : 'tiny';
+  import('https://cdn.jsdelivr.net/npm/callable-lipsync@0.3.1/js/web.js')
+    .then(m => m.LipSyncNode.create(ctx, { model, ahead: 0.16, onerror: e => console.warn('lipsync:', e) }))
+    .then(node => {
+      LIP.node = node; LIP.idx = {}; node.names.forEach((n, i) => { LIP.idx[n] = i; });
+      VOICE.inp.disconnect(); VOICE.inp.connect(node.input); node.output.connect(VOICE.analyser);   // her voice now passes through the model
+      console.log('lipsync: ready (' + model + ', voice delayed ' + node.delay.toFixed(2) + ' s)');
+    })
+    .catch(e => { LIP.failed = String(e && e.message || e); console.warn('lipsync: not loaded, the old mouth is used:', LIP.failed); })
+    .finally(() => { LIP.loading = false; });
+}
+function lipsyncFace() {          // her mouth values from the model for what is heard now, or null
+  if (!LIP.on || !LIP.node) return null;
+  const w = LIP.node.weights(); if (!w) return null;
+  const g = k => w[LIP.idx[k]] || 0, o = {};
+  for (const k of ['jawOpen', 'mouthFunnel', 'mouthPucker', 'mouthSmileLeft', 'mouthSmileRight', 'mouthFrownLeft', 'mouthFrownRight', 'mouthLeft', 'mouthRight',
+                   'mouthStretchLeft', 'mouthStretchRight', 'mouthShrugLower', 'cheekPuff', 'cheekSquintLeft', 'cheekSquintRight', 'noseSneerLeft', 'noseSneerRight']) o[k] = g(k);
+  o.mouthClose = Math.min(g('mouthClose'), g('jawOpen'));                 // ARKit rule: mouthClose only together with jawOpen (lips shut on p / b / m)
+  o.mouthUpperUp = (g('mouthUpperUpLeft') + g('mouthUpperUpRight')) / 2;  // her face has one shape for both sides
+  o.mouthLowerDown = (g('mouthLowerDownLeft') + g('mouthLowerDownRight')) / 2;
+  for (const k in o) o[k] *= (LIP_GAIN[k] ?? 1);
+  return o;
+}
+function lipsyncApi(on) {
+  if (on === undefined) return { on: LIP.on, ready: !!LIP.node, failed: LIP.failed, model: LIP.node && LIP.node.model };
+  LIP.on = !!on; try { localStorage.setItem('aiworld_lipsync', LIP.on ? 'on' : 'off'); } catch (e) {}
+  if (LIP.on && VOICE.ctx) lipsyncStart(VOICE.ctx);
+  return LIP.on;
+}
+
 // ---- voice: plays her audio and listens to it, so the face can follow the sound
 const VOICE = { ctx: null, analyser: null, src: null, time: null, freq: null, resolve: null };
 function voiceCtx() {
@@ -480,6 +522,8 @@ function voiceCtx() {
     VOICE.analyser = VOICE.ctx.createAnalyser(); VOICE.analyser.fftSize = 1024; VOICE.analyser.smoothingTimeConstant = 0.3;
     VOICE.analyser.connect(VOICE.ctx.destination);
     VOICE.time = new Float32Array(VOICE.analyser.fftSize); VOICE.freq = new Uint8Array(VOICE.analyser.frequencyBinCount);
+    VOICE.inp = VOICE.ctx.createGain(); VOICE.inp.connect(VOICE.analyser);   // LIPSYNC_V1: every voice source plugs in here; real lip sync slots in between when it is ready
+    lipsyncStart(VOICE.ctx);
   }
   if (VOICE.ctx.state === 'suspended') VOICE.ctx.resume();
   return VOICE.ctx;
@@ -543,7 +587,7 @@ async function speak(audio) {             // audio: a URL, a Blob (e.g. from Ele
   else if (audio instanceof Blob) buf = await audio.arrayBuffer();
   const decoded = await ctx.decodeAudioData(buf.slice(0));
   return new Promise(res => {
-    const s = ctx.createBufferSource(); s.buffer = decoded; s.connect(VOICE.analyser);
+    const s = ctx.createBufferSource(); s.buffer = decoded; s.connect(VOICE.inp);
     s.onended = () => { if (VOICE.src === s) { VOICE.src = null; FX.talking = false; } res(); };
     VOICE.src = s; VOICE.resolve = res; FX.talking = true; s.start();
   });
@@ -782,7 +826,9 @@ function faceTick(t, dt) {
   if (wasW < 0.15 && FX.talkW >= 0.15 && Math.random() < 0.7) { FX.glance = 1; FX.glanceY = (Math.random() < 0.5 ? -1 : 1) * (0.08 + 0.06 * Math.random()); }   // starting a thought: glance aside, then back to you
   FX.glance = Math.max(0, FX.glance - dt * 1.4);
   const talkMouth = L > 0.01 || FX.talkW > 0.05;
-  if (talkMouth) {
+  const lipF = talkMouth ? lipsyncFace() : null;   // LIPSYNC_V1: real mouth shapes from the model
+  if (lipF) { for (const k in lipF) add(k, lipF[k]); }
+  else if (talkMouth) {
     // FACE_TALK_V2 (cartoon talk): a soft round opening, never a thin "cut" slit.
     // removed: mouthClose (made a thin slit with jagged teeth) and mouthStretch (showed clenched teeth)
     // On this model a small jawOpen (0.05-0.35) shows a flat strip of teeth, a "cut" look.
@@ -829,7 +875,7 @@ function faceTick(t, dt) {
     const fast = k === 'eyeBlinkLeft' || k === 'eyeBlinkRight' || FX.action;
     const mouth = talkMouth && /^(jaw|mouth)/.test(k);
     const c = FX.cur[k] || 0;
-    const rate = mouth ? (target > c ? 20 : 13) : (clip && clip.used.has(k) ? 20 : 7);   // mouth: quick but smooth (no puppet snapping); a face clip moves quickly
+    const rate = mouth ? (lipF ? 30 : (target > c ? 20 : 13)) : (clip && clip.used.has(k) ? 20 : 7);   // mouth: quick but smooth (no puppet snapping); a face clip moves quickly
     FX.cur[k] = fast ? target : c + (target - c) * (1 - Math.exp(-dt * rate));
     setMorph(k, FX.cur[k]);
   }
@@ -1701,6 +1747,7 @@ function mocapTick(t, dt) {
 // 4. HOOK FOR PARTNERS (brain / voice / face) — use window.AIWorld
 // ============================================================================
 window.AIWorld = {
+  lipsync: lipsyncApi,   // LIPSYNC_V1
   phone: !!(window.AIWorld && window.AIWorld.phone),   // PHONE_FLAG_V1: phone_brain.js sets this before the page; keep it
   ready: false,
   idle: true,                 // set false to stop the built-in breathing/blink
@@ -1867,7 +1914,7 @@ const GTTS = (function () {
     const ctx = voiceCtx(), pcm = new Int16Array(unb64(b64)), f = new Float32Array(pcm.length);
     for (let i = 0; i < pcm.length; i++) f[i] = pcm[i] / 32768;
     const buf = ctx.createBuffer(1, f.length, 24000); buf.copyToChannel(f, 0);
-    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(VOICE.analyser);   // same path as her Piper voice: mouth + echo loop follow it
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(VOICE.inp);   // same path as her Piper voice: mouth + echo loop follow it
     const sp = (window.AIWorld && window.AIWorld.voiceSpeed) || 1; src.playbackRate.value = sp;
     G.playAt = Math.max(ctx.currentTime + 0.03, G.playAt); src.start(G.playAt); G.playAt += buf.duration / sp;
     G.srcs.push(src); VOICE.src = src; FX.talking = true;
@@ -4221,6 +4268,7 @@ function animate() {
   physicsTick(dt);
   for (const f of window.AIWorld.onFrame) { try { f(t, dt); } catch (e) { console.error(e); } }
   controls.update();
+  if (NEWROOM) cineClamp(camera.position);   // ROOM_CAM_CLAMP_V1 (Imran: "the room ends half way"): a pinch or drag can not take the camera through a wall
   for (const f of window.AIWorld.beforeRender || []) { try { f(); } catch (e) { console.error(e); } }
   renderer.render(scene, camera);
   for (const f of window.AIWorld.afterRender) { try { f(); } catch (e) { console.error(e); } }
@@ -4633,7 +4681,7 @@ window.addEventListener('resize', () => {
     const ctx = GL.ctx || (GL.ctx = voiceCtx()), i16 = new Int16Array(buf), f = new Float32Array(i16.length);
     for (let i = 0; i < i16.length; i++) f[i] = i16[i] / 32768;
     const ab = ctx.createBuffer(1, f.length, rate); ab.copyToChannel(f, 0);
-    const s = ctx.createBufferSource(); s.buffer = ab; s.connect(VOICE.analyser);
+    const s = ctx.createBufferSource(); s.buffer = ab; s.connect(VOICE.inp);
     const sp = (window.AIWorld && window.AIWorld.voiceSpeed) || 1; s.playbackRate.value = sp;
     const at = Math.max(ctx.currentTime + 0.03, GL.playAt); s.start(at); GL.playAt = at + ab.duration / sp;
     GL.nodes.push(s); VOICE.src = s; FX.talking = true; GL.lastAudioAt = performance.now();
