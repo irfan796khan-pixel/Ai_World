@@ -486,7 +486,10 @@ function lipsyncStart(ctx) {
   LIP.loading = true;
   const model = window.AIWorld && window.AIWorld.phone ? 'nano' : 'tiny';
   import('https://cdn.jsdelivr.net/npm/callable-lipsync@0.3.1/js/web.js')
-    .then(m => m.LipSyncNode.create(ctx, { model, ahead: 0.16, onerror: e => console.warn('lipsync:', e) }))
+    // LIPSYNC_PHONE_V2 (Imran 1 Dec: "lipsync on the phone is still very slow, not catching up"): the model gets only 0.08 s (margin)
+    // to make each 40 ms mouth frame. On a phone CPU frames came late, and while a frame is late the library holds the old mouth,
+    // so the lips trail the voice. Phone now starts with 0.25 s; lipsyncTune() adds more if frames still come late.
+    .then(m => m.LipSyncNode.create(ctx, { model, ahead: 0.16, margin: model === 'nano' ? 0.25 : 0.08, onerror: e => console.warn('lipsync:', e) }))
     .then(node => {
       LIP.node = node; LIP.idx = {}; node.names.forEach((n, i) => { LIP.idx[n] = i; });
       VOICE.inp.disconnect(); VOICE.inp.connect(node.input); node.output.connect(VOICE.analyser);   // her voice now passes through the model
@@ -507,8 +510,28 @@ function lipsyncFace() {          // her mouth values from the model for what is
   for (const k in o) o[k] *= (LIP_GAIN[k] ?? 1);
   return o;
 }
+// LIPSYNC_PHONE_V2: self-tuning. Every 2 s count the frames that came too late. If more than 2 a second were late, give the model
+// 0.1 s more time (up to 0.6 s). The change is made only when she is quiet, so her voice never skips in the middle of a word.
+function lipsyncTune(talking, busy, t) {   // talking: voice heard now; busy: still inside a talk turn
+  const n = LIP.node; if (!n || !n.stats) return;
+  if (LIP.tuneAt == null) { LIP.tuneAt = t; LIP.lateSeen = n.stats.late; }
+  if (talking && t - LIP.tuneAt >= 2) {
+    const late = n.stats.late - (LIP.lateSeen || 0); LIP.lateSeen = n.stats.late; LIP.tuneAt = t;
+    if (late < 0) LIP.lateSeen = n.stats.late;              // a new stream reset the count
+    else if (late / 2 > 2 && n.margin < 0.6) LIP.raise = true;
+  }
+  if (!talking) LIP.tuneAt = t;
+  if (LIP.raise && !busy) {
+    LIP.raise = false; const room = n.output.delayTime.maxValue - (n.delay - n.margin) - 0.01;   // the delay line was made with a fixed max length
+    n.margin = Math.min(0.6, room, n.margin + 0.1);
+    n.output.delayTime.setValueAtTime(n.delay, n.ctx.currentTime); LIP.lateSeen = n.stats.late;
+    console.log('lipsync: frames came late, model gets more time now: delay ' + n.delay.toFixed(2) + ' s');
+  }
+}
 function lipsyncApi(on) {
-  if (on === undefined) return { on: LIP.on, ready: !!LIP.node, failed: LIP.failed, model: LIP.node && LIP.node.model };
+  if (on === undefined) { const n = LIP.node, s = n && n.stats;
+    return { on: LIP.on, ready: !!n, failed: LIP.failed, model: n && n.model, delay: n && +n.delay.toFixed(2), margin: n && +n.margin.toFixed(2),
+             late: s && s.late, frames: s && s.frames, msPerFrame: s && s.frames ? +(s.ms / s.frames).toFixed(1) : null }; }
   LIP.on = !!on; try { localStorage.setItem('aiworld_lipsync', LIP.on ? 'on' : 'off'); } catch (e) {}
   if (LIP.on && VOICE.ctx) lipsyncStart(VOICE.ctx);
   return LIP.on;
@@ -827,6 +850,7 @@ function faceTick(t, dt) {
   FX.glance = Math.max(0, FX.glance - dt * 1.4);
   const talkMouth = L > 0.01 || FX.talkW > 0.05;
   let lipF = talkMouth ? lipsyncFace() : null;   // LIPSYNC_V1: real mouth shapes from the model
+  lipsyncTune(L > 0.02, talkMouth, t);           // LIPSYNC_PHONE_V2
   if (lipF) {   // safety: loud voice but the model's mouth stays shut for 0.8 s = it is not hearing her; use the old mouth for this turn
     const open = Math.max(lipF.jawOpen, lipF.mouthFunnel, lipF.mouthPucker, lipF.mouthLowerDown);
     LIP.deaf = (L > 0.12 && open < 0.03) ? (LIP.deaf || 0) + dt : (open > 0.05 ? 0 : (LIP.deaf || 0));
