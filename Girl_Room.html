@@ -155,6 +155,15 @@ glass.castShadow = true; book.castShadow = true;
 // RM = the room's numbers that used to be written into the code (old room values are the defaults).
 const NEWROOM = !/[?&]room=old\b/.test(location.search) && (() => { try { return localStorage.getItem('aiworld_room') !== 'old'; } catch (e) { return true; } })();
 const OPEN_GROW = 3.2;                                        // OPEN_ROOM_V1: metres added on the left and on the right (path grid reaches 6.3)
+// OLD_LAYOUT_V1 (Imran, 1 Dec: "re-arrange like the old one, sofa in one corner, keep the 3 frames, put some funny text or image"):
+// like the old room: the corner sofa against the back wall in the back-right corner, the coffee table + rug in front of it,
+// the floor lamp next to it, the 3 frames on the back wall over the sofa (funny pictures in them).
+// The sofa (+ cushions + frames) turns 90 deg around its old centre (2.03, 0.22) and moves to (4.4, -2.79): old (x, z) -> (4.4 + (z - 0.22), -2.79 - (x - 2.03)).
+const LAYOUT = { sofaFrom: [2.03, 0.22], sofaTo: [4.4, -2.79], tblD: [4.395, -1.03], lamp: [2.45, -3.35] };
+// BACK_WINDOW_V1 (Imran, 1 Dec, from 3 phone pictures): the front wall (it had the window) is taken out; its window part is turned
+// round and becomes the back wall, window centred at x 0.5 (where the dark patch under the whiteboard was). A plain wall stands
+// behind the TV again (old left wall line, x -3.13). The memory shelf and the whiteboard are removed.
+const BACKWIN = { x: 0.5, y0: 0.52, y1: 1.99, z: -3.82, half: 1.33 };
 const RM = {
   bounds: { x0: -6.7, x1: 6.7, z0: -5.8, z1: 6.7 },          // things that fly stop here
   nav: { x0: -6.3, x1: 6.3, z0: -6.3, z1: 6.3 },             // where she can walk
@@ -173,28 +182,31 @@ if (NEWROOM) {
     nav: { x0: -2.8, x1: 2.75, z0: -3.5, z1: 3.2 },
     stand: { x0: -2.7, x1: 2.6, z0: -3.4, z1: 3.1 },
     cine: { x0: -2.95, x1: 2.9, z0: -3.65, z1: 3.4, y0: 0.35, y1: 2.85 },
-    supports: [{ x0: 1.85, x1: 2.75, z0: -1.3, z1: 1.7, y: 0.45 }, { x0: 1.1, x1: 1.9, z0: 0.9, z1: 1.72, y: 0.45 },
+    supports: [{ x0: 2.88, x1: 5.88, z0: -3.51, z1: -2.61, y: 0.45 }, { x0: 5.08, x1: 5.9, z0: -2.66, z1: -1.86, y: 0.45 },   // OLD_LAYOUT_V1: sofa seat, chaise
                { x0: -3.03, x1: -2.17, z0: -1.37, z1: 1.64, y: 0.75 }],
-    tableTop: 0.245, tbl: { px: -0.1, h: 0.245, w: 0.89 },
-    place: { sofa: [2.4, 0.2], window: [0, 3.15], plant: [2.0, 2.6], tv: [-1.9, 0.13], lamp: [2.3, -1.8], board: [0.9, -3.4] },
+    tableTop: 0.245, tbl: { px: 4.295, h: 0.245, w: 0.89 },   // OLD_LAYOUT_V1: table moved in front of the sofa
+    place: { sofa: [4.38, -3.16], window: [0.5, -3.4], plant: [2.0, 2.6], tv: [-1.9, 0.13], lamp: [2.3, -2.7], board: [0.4, -3.4] },
     tvCam: { goal: [1.35, 1.75, 0.75], look: [-3.0, 1.45, 0.13] }, shelfCam: { goal: [0.6, 1.8, 0.9], look: [-2.9, 1.2, 2.6] },
-    stage: { x: -1.55, z: 1.9 }, sculptTable: { x: -0.545, y: 0.25, z: 0.03 }, statue: { x: 0.55, z: 2.0 },
+    stage: { x: -1.55, z: 1.9 }, sculptTable: { x: 3.85, y: 0.25, z: -1.0 }, statue: { x: 0.55, z: 2.0 },
   });
   // OPEN_ROOM_V1 (Imran, 1 Dec: "make room bigger, no roof, remove 2 side walls, remove stairs"):
   // the left and right walls, the ceiling and the stairs are taken out when the model loads, and the floor,
   // back wall and front wall are made OPEN_GROW metres longer on each side (6.2 m wide -> 12.6 m). Depth is the same.
   for (const k of ['bounds', 'nav', 'stand', 'cine']) { RM[k].x0 -= OPEN_GROW; RM[k].x1 += OPEN_GROW; }
   RM.cine.y1 = 4.5;                                           // no ceiling: the film camera may go higher
+  // OPEN_CAM_V1 (Imran: "camera doesn't move freely, gets stuck"): your own camera gets a big box (open sides, no roof);
+  // only the back wall still stops it (behind it you would only see the wall). The film camera keeps RM.cine.
+  RM.userCam = { x0: -16, x1: 16, y0: 0.3, y1: 15, z0: -3.6, z1: 16 };
   Object.assign(ROOM_SPOTS, {
     center: { x: 0.5, z: 0.1, name: 'Middle of the room' },
-    sofa: { x: 1.5, z: -0.3, name: 'Sofa', face: -Math.PI / 2 },        // sits facing the TV; the seat is behind her (+x)
-    window: { x: 0, z: 2.95, name: 'Window', face: 0 },
+    sofa: { x: 3.88, z: -2.26, name: 'Sofa', face: 0 },                 // OLD_LAYOUT_V1: sits facing the room; the seat is behind her (-z)
+    window: { x: 0.5, z: -3.1, name: 'Window', face: Math.PI },   // BACK_WINDOW_V1: window in the back wall
     plant: { x: 1.45, z: 2.75, name: 'Indoor Plant', face: Math.PI / 2 },
     front: { x: 0.3, z: 1.9, name: 'Right in Front of You' },
     tv: { x: -1.58, z: 0.13, name: 'TV', face: -Math.PI / 2 },
     ball: { x: 0.2, z: 2.3, name: 'Ball' },
-    table: { x: -1.45, z: 0.03, name: 'Coffee Table', face: Math.PI / 2 },
-    lamp: { x: 2.15, z: -1.8, name: 'Floor Lamp', face: Math.PI / 2 },
+    table: { x: 2.945, z: -1.0, name: 'Coffee Table', face: Math.PI / 2 },   // OLD_LAYOUT_V1
+    lamp: { x: 2.3, z: -2.6, name: 'Floor Lamp', face: Math.PI },
   });
   // the old room's walls, floor and furniture are hidden (the model has its own)
   for (const m of [floor, rug, backWall, leftWall, winFrame, winGlass, sofaBase, sofaBack, pot, leaves, tvStand]) m.visible = false;
@@ -202,12 +214,13 @@ if (NEWROOM) {
   tvFrame.position.set(-2.85, 1.455, 0.13); tv.position.set(-2.805, 1.455, 0.13);   // OPEN_ROOM_V1: stands on the TV stand (no left wall now)
   { const foot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.03, 0.6), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.4, metalness: 0.5 }));
     foot.position.set(-2.85, 0.765, 0.13); foot.castShadow = true; room.add(foot); }
-  lampPole.position.set(2.75, 0.75, -1.8); lampPole.scale.set(1, 0.88, 1); lampBulb.position.set(2.75, 1.42, -1.8); lampBulb.scale.setScalar(0.35);
-  lampLight.position.set(2.75, 1.62, -1.8);
-  board.position.set(0.9, 1.75, -3.79); boardFrame.position.set(0.9, 1.75, -3.81);
+  lampPole.position.set(LAYOUT.lamp[0], 0.75, LAYOUT.lamp[1]); lampPole.scale.set(1, 0.88, 1); lampBulb.position.set(LAYOUT.lamp[0], 1.42, LAYOUT.lamp[1]); lampBulb.scale.setScalar(0.35);
+  lampLight.position.set(LAYOUT.lamp[0], 1.62, LAYOUT.lamp[1]);
+  board.position.set(0.4, 1.75, -3.79); boardFrame.position.set(0.4, 1.75, -3.81);
+  board.visible = boardFrame.visible = false;                 // BACK_WINDOW_V1: whiteboard removed (write_board goes to the TV)
   // coffee table = the model's table (it is attached to this box when the room has loaded, so the flip still works)
-  table.geometry.dispose(); table.geometry = new THREE.BoxGeometry(0.89, 0.245, 1.04); table.position.set(-0.545, 0.1225, 0.03);
-  ball.position.set(0.6, 0.16, 2.3); glass.position.set(-0.75, 0.325, -0.18); book.position.set(-0.3, 0.27, 0.3);
+  table.geometry.dispose(); table.geometry = new THREE.BoxGeometry(0.89, 0.245, 1.04); table.position.set(3.85, 0.1225, -1.0);   // OLD_LAYOUT_V1
+  ball.position.set(0.6, 0.16, 2.3); glass.position.set(3.645, 0.325, -1.21); book.position.set(4.095, 0.27, -0.73);   // OLD_LAYOUT_V1: on the moved table
   camera.position.set(0.35, 1.75, 3.25); controls.target.set(-0.35, 1.0, -0.5); controls.update();
 }
 
@@ -494,7 +507,10 @@ function lipsyncStart(ctx) {
   LIP.loading = true;
   const model = window.AIWorld && window.AIWorld.phone ? 'nano' : 'tiny';
   import('https://cdn.jsdelivr.net/npm/callable-lipsync@0.3.1/js/web.js')
-    .then(m => m.LipSyncNode.create(ctx, { model, ahead: 0.16, onerror: e => console.warn('lipsync:', e) }))
+    // LIPSYNC_PHONE_V2 (Imran 1 Dec: "lipsync on the phone is still very slow, not catching up"): the model gets only 0.08 s (margin)
+    // to make each 40 ms mouth frame. On a phone CPU frames came late, and while a frame is late the library holds the old mouth,
+    // so the lips trail the voice. Phone now starts with 0.25 s; lipsyncTune() adds more if frames still come late.
+    .then(m => m.LipSyncNode.create(ctx, { model, ahead: 0.16, margin: model === 'nano' ? 0.25 : 0.08, onerror: e => console.warn('lipsync:', e) }))
     .then(node => {
       LIP.node = node; LIP.idx = {}; node.names.forEach((n, i) => { LIP.idx[n] = i; });
       VOICE.inp.disconnect(); VOICE.inp.connect(node.input); node.output.connect(VOICE.analyser);   // her voice now passes through the model
@@ -515,8 +531,28 @@ function lipsyncFace() {          // her mouth values from the model for what is
   for (const k in o) o[k] *= (LIP_GAIN[k] ?? 1);
   return o;
 }
+// LIPSYNC_PHONE_V2: self-tuning. Every 2 s count the frames that came too late. If more than 2 a second were late, give the model
+// 0.1 s more time (up to 0.6 s). The change is made only when she is quiet, so her voice never skips in the middle of a word.
+function lipsyncTune(talking, busy, t) {   // talking: voice heard now; busy: still inside a talk turn
+  const n = LIP.node; if (!n || !n.stats) return;
+  if (LIP.tuneAt == null) { LIP.tuneAt = t; LIP.lateSeen = n.stats.late; }
+  if (talking && t - LIP.tuneAt >= 2) {
+    const late = n.stats.late - (LIP.lateSeen || 0); LIP.lateSeen = n.stats.late; LIP.tuneAt = t;
+    if (late < 0) LIP.lateSeen = n.stats.late;              // a new stream reset the count
+    else if (late / 2 > 2 && n.margin < 0.6) LIP.raise = true;
+  }
+  if (!talking) LIP.tuneAt = t;
+  if (LIP.raise && !busy) {
+    LIP.raise = false; const room = n.output.delayTime.maxValue - (n.delay - n.margin) - 0.01;   // the delay line was made with a fixed max length
+    n.margin = Math.min(0.6, room, n.margin + 0.1);
+    n.output.delayTime.setValueAtTime(n.delay, n.ctx.currentTime); LIP.lateSeen = n.stats.late;
+    console.log('lipsync: frames came late, model gets more time now: delay ' + n.delay.toFixed(2) + ' s');
+  }
+}
 function lipsyncApi(on) {
-  if (on === undefined) return { on: LIP.on, ready: !!LIP.node, failed: LIP.failed, model: LIP.node && LIP.node.model };
+  if (on === undefined) { const n = LIP.node, s = n && n.stats;
+    return { on: LIP.on, ready: !!n, failed: LIP.failed, model: n && n.model, delay: n && +n.delay.toFixed(2), margin: n && +n.margin.toFixed(2),
+             late: s && s.late, frames: s && s.frames, msPerFrame: s && s.frames ? +(s.ms / s.frames).toFixed(1) : null }; }
   LIP.on = !!on; try { localStorage.setItem('aiworld_lipsync', LIP.on ? 'on' : 'off'); } catch (e) {}
   if (LIP.on && VOICE.ctx) lipsyncStart(VOICE.ctx);
   return LIP.on;
@@ -834,7 +870,13 @@ function faceTick(t, dt) {
   if (wasW < 0.15 && FX.talkW >= 0.15 && Math.random() < 0.7) { FX.glance = 1; FX.glanceY = (Math.random() < 0.5 ? -1 : 1) * (0.08 + 0.06 * Math.random()); }   // starting a thought: glance aside, then back to you
   FX.glance = Math.max(0, FX.glance - dt * 1.4);
   const talkMouth = L > 0.01 || FX.talkW > 0.05;
-  const lipF = talkMouth ? lipsyncFace() : null;   // LIPSYNC_V1: real mouth shapes from the model
+  let lipF = talkMouth ? lipsyncFace() : null;   // LIPSYNC_V1: real mouth shapes from the model
+  lipsyncTune(L > 0.02, talkMouth, t);           // LIPSYNC_PHONE_V2
+  if (lipF) {   // safety: loud voice but the model's mouth stays shut for 0.8 s = it is not hearing her; use the old mouth for this turn
+    const open = Math.max(lipF.jawOpen, lipF.mouthFunnel, lipF.mouthPucker, lipF.mouthLowerDown);
+    LIP.deaf = (L > 0.12 && open < 0.03) ? (LIP.deaf || 0) + dt : (open > 0.05 ? 0 : (LIP.deaf || 0));
+    if (LIP.deaf > 0.8) { if (!LIP.warned) { LIP.warned = true; console.warn('lipsync: the model hears no voice, old mouth used'); } lipF = null; }
+  }
   if (lipF) { for (const k in lipF) add(k, lipF[k]); }
   else if (talkMouth) {
     // FACE_TALK_V2 (cartoon talk): a soft round opening, never a thin "cut" slit.
@@ -954,12 +996,12 @@ const OBSTACLES = [
   { x0: -5.48, x1: -4.92, z0: -4.78, z1: -4.22 } // plant pot
 ];
 if (NEWROOM) OBSTACLES.splice(0, OBSTACLES.length,       // NEW_ROOM_V1 (the coffee table must stay number 1: the flip moves it)
-  { x0: 1.85, x1: 3.1, z0: -1.34, z1: 1.77 },             // sofa (main part, against the right wall)
-  { x0: -0.99, x1: -0.1, z0: -0.49, z1: 0.55 },           // coffee table
+  { x0: 2.84, x1: 5.95, z0: -3.86, z1: -2.61 },           // sofa (main part, against the back wall)   OLD_LAYOUT_V1
+  { x0: 3.405, x1: 4.295, z0: -1.52, z1: -0.48 },         // coffee table (in front of the sofa)
   { x0: 2.15, x1: 2.85, z0: 2.4, z1: 3.2 },               // plant pot
-  { x0: 1.09, x1: 1.85, z0: 0.85, z1: 1.77 },             // sofa chaise
+  { x0: 5.03, x1: 5.95, z0: -2.61, z1: -1.85 },           // sofa chaise
   { x0: -3.13, x1: -2.17, z0: -1.37, z1: 1.64 },          // TV stand
-  { x0: 2.55, x1: 2.95, z0: -2.0, z1: -1.6 });            // floor lamp
+  { x0: 2.25, x1: 2.65, z0: -3.55, z1: -3.15 });          // floor lamp (next to the sofa)
 const BODY_RADIUS = 0.35;
 const GRID = 0.2, HALF = 6.3;
 function cellBlocked(x, z) {
@@ -1370,8 +1412,8 @@ const POINT_AT = {    // where the real objects are (ROOM_SPOTS are the places s
   table: { x: 2.2, y: 0.42, z: -2.8 }, ball: { x: -1.6, y: 0.16, z: 1.6 }, lamp: { x: 5.4, y: 1.8, z: -5.3 }, board: { x: 1.2, y: 2.6, z: -5.84 }, center: { x: 0, y: 0, z: 0 }, front: { x: 0, y: 0, z: 1.7 }
 };
 if (NEWROOM) Object.assign(POINT_AT, {                     // NEW_ROOM_V1
-  tv: { x: -2.8, y: 1.45, z: 0.13 }, sofa: { x: 2.4, y: 0.6, z: 0.2 }, plant: { x: 2.45, y: 0.8, z: 2.75 }, window: { x: 0, y: 1.25, z: 3.54 },
-  table: { x: -0.55, y: 0.25, z: 0.03 }, ball: { x: 0.6, y: 0.16, z: 2.3 }, lamp: { x: 2.75, y: 1.5, z: -1.8 }, board: { x: 0.9, y: 1.75, z: -3.79 },
+  tv: { x: -2.8, y: 1.45, z: 0.13 }, sofa: { x: 4.38, y: 0.6, z: -3.16 }, plant: { x: 2.45, y: 0.8, z: 2.75 }, window: { x: 0.5, y: 1.25, z: -3.82 },
+  table: { x: 3.85, y: 0.25, z: -1.0 }, ball: { x: 0.6, y: 0.16, z: 2.3 }, lamp: { x: 2.45, y: 1.5, z: -3.35 }, board: { x: 0.4, y: 1.75, z: -3.79 },
   center: { x: 0.5, y: 0, z: 0.1 }, front: { x: 0.3, y: 0, z: 1.9 } });
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
 const fingerAxis = {};            // bone name -> local axis to curl around (sign included)
@@ -3032,7 +3074,7 @@ function flyTick(dt) {
 }
 
 // ---------------------------------------------------------------- the coffee table can be flipped (it tips over its far edge twice and lands upside down)
-const TBL = { home: { pos: table.position.clone(), rot: table.rotation.clone() }, flipped: false, a: 0, rect: NEWROOM ? { x0: -0.99, x1: -0.1, z0: -0.49, z1: 0.55 } : { x0: 1.35, x1: 3.05, z0: -3.25, z1: -2.35 } };
+const TBL = { home: { pos: table.position.clone(), rot: table.rotation.clone() }, flipped: false, a: 0, rect: NEWROOM ? { x0: 3.405, x1: 4.295, z0: -1.52, z1: -0.48 } : { x0: 1.35, x1: 3.05, z0: -3.25, z1: -2.35 } };
 const TABLE_RECT_HOME = { ...TBL.rect };
 function setTableAngle(a) {
   const P1 = V3(RM.tbl.px, 0, 0), C0 = V3(TBL.home.pos.x, TBL.home.pos.y, 0);   // NEW_ROOM_V1: far edge of the real table
@@ -3491,7 +3533,7 @@ window.AIWorld.afterRender.push(shakeAfter);
 // ============================================================================
 ROOM_SPOTS.shelf = NEWROOM ? { x: -2.1, z: 2.58, name: 'Memory Shelf', face: -Math.PI / 2 } : { x: -5.75, z: 3.0, name: 'Memory Shelf', face: -Math.PI / 2 };
 POINT_AT.shelf = NEWROOM ? { x: -2.91, y: 1.3, z: 2.58 } : { x: -6.7, y: 1.3, z: 3.0 };
-if (NEWROOM) OBSTACLES.push({ x0: -3.13, x1: -2.6, z0: 1.64, z1: 3.54 });   // bookshelf (left wall, by the window)
+if (NEWROOM) { /* BACK_WINDOW_V1: the bookshelf is removed (no obstacle); its pictures still open on the TV */ }
 else { OBSTACLES.push({ x0: -7.0, x1: -6.35, z0: 2.05, z1: 3.95 });   // bookshelf
   OBSTACLES.push({ x0: 3.75, x1: 4.75, z0: 0.35, z1: 1.35 }); }    // bean bag
 
@@ -3710,6 +3752,7 @@ room.add(SHELF.group);
 const SHELF_ROWS = [0.06, 0.62, 1.17, 1.72], SHELF_Z0 = 2.14, SHELF_Z1 = 3.86;
 const SHELF_SHIFT = NEWROOM ? V3(3.79, 0, -0.42) : V3(0, 0, 0);   // NEW_ROOM_V1: the shelf (and its books) move to the new left wall
 SHELF.group.position.copy(SHELF_SHIFT);
+if (NEWROOM) SHELF.group.visible = false;                    // BACK_WINDOW_V1: memory shelf removed (Imran)
 const BOOK_COLORS = ['#f472b6', '#60a5fa', '#34d399', '#fbbf24', '#a78bfa', '#f87171', '#22d3ee', '#fb923c', '#e879f9', '#4ade80'];
 function spineTexture(title, color, kind) {
   const cv = document.createElement('canvas'); cv.width = 64; cv.height = 256; const c = cv.getContext('2d');
@@ -3985,7 +4028,8 @@ function brainActs(list) {
       case 'lamp_on': case 'lamp_off': out.push({ walk: { x: ROOM_SPOTS.lamp.x, z: ROOM_SPOTS.lamp.z } }, { point: { ...POINT_AT.lamp }, time: 0.8 }, { lamp: a.do === 'lamp_on' }); break;
       case 'tv_on': case 'tv_off': out.push({ walk: 'tv' }, { face: 'tv' }, { point: 'tv', time: 1 }, { tv: a.do === 'tv_on' }); break;
       case 'tv_text': out.push({ walk: 'tv' }, { face: 'tv' }, { point: 'tv', time: 1 }, { tv: tx.slice(0, 60) || ' ' }); break;
-      case 'write_board': out.push({ walk: 'table' }, { board: tx.slice(0, 60) }, { point: { x: 1.2, y: 2.6, z: -5.9 }, time: 1.2 }); break;
+      case 'write_board': if (NEWROOM) { out.push({ walk: 'tv' }, { face: 'tv' }, { point: 'tv', time: 1 }, { tv: tx.slice(0, 60) || ' ' }); break; }   // BACK_WINDOW_V1: no whiteboard, the TV shows it
+        out.push({ walk: 'table' }, { board: tx.slice(0, 60) }, { point: { x: 1.2, y: 2.6, z: -5.9 }, time: 1.2 }); break;
       case 'knock_glass': out.push({ knock: 'glass' }); break;
       case 'point': if (POINT_AT[tg] || ROOM_SPOTS[tg] || tg === 'camera') out.push({ point: tg, time: 2 }); break;
       case 'wave': out.push({ face: 'camera' }, { wave: 2 }); break;
@@ -4275,7 +4319,8 @@ function animate() {
   physicsTick(dt);
   for (const f of window.AIWorld.onFrame) { try { f(t, dt); } catch (e) { console.error(e); } }
   controls.update();
-  if (NEWROOM) cineClamp(camera.position);   // ROOM_CAM_CLAMP_V1 (Imran: "the room ends half way"): a pinch or drag can not take the camera through a wall
+  if (NEWROOM) { const C = RM.userCam || RM.cine, p = camera.position;   // OPEN_CAM_V1: your camera uses the big box
+    p.x = THREE.MathUtils.clamp(p.x, C.x0, C.x1); p.y = THREE.MathUtils.clamp(p.y, C.y0, C.y1); p.z = THREE.MathUtils.clamp(p.z, C.z0, C.z1); }   // ROOM_CAM_CLAMP_V1 (Imran: "the room ends half way"): a pinch or drag can not take the camera through a wall
   for (const f of window.AIWorld.beforeRender || []) { try { f(); } catch (e) { console.error(e); } }
   renderer.render(scene, camera);
   for (const f of window.AIWorld.afterRender) { try { f(); } catch (e) { console.error(e); } }
@@ -4794,6 +4839,9 @@ window.addEventListener('resize', () => {
     let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch (e) { return; }
     if (m.setupComplete) {
       GL.ready = true; GL.retries = 0; status('Live: listening…'); console.log('Gemini Live: connected' + (GL.plain ? ' (plain setup)' : ''));
+      // LISTEN_FIRST_V1 (Imran 1 Dec: "she always begins talking ... which makes my voice not reach her"): no opening line any more;
+      // she waits quietly until he talks. AIWorld.geminiLive.greetFirst = true brings the old opening roast back.
+      if (GL.greet && !GL.handle && !window.AIWorld.geminiLive.greetFirst) GL.greet = false;
       if (GL.greet && !GL.handle) { GL.greet = false; GL.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: '(The person just started a live voice call with you. Greet them with one short, fresh roast.)' }] }], turnComplete: true } })); }
       return;
     }
@@ -4829,8 +4877,17 @@ window.addEventListener('resize', () => {
     const step = ctx.sampleRate / 16000; let carry = new Float32Array(0), acc = [], accLen = 0;
     proc.onaudioprocess = (ev) => {
       if (!(GL.on && GL.ready && GL.ws && GL.ws.readyState === 1)) return;
-      if (window.AIWorld.geminiLive.muteWhileTalking && herTalking()) return;   // only if her echo still gets in: she can not be cut off then
-      const inp = ev.inputBuffer.getChannelData(0), all = new Float32Array(carry.length + inp.length);
+      const GLA = window.AIWorld.geminiLive;
+      // PHONE_ECHO_GATE_V1 (Imran 1 Dec: "Live voice block her voice"): the phone mic hears her voice from the speaker and Google
+      // takes it as him talking over her, so it cuts her off. While she talks (plus the lip sync delay and 0.6 s of room echo)
+      // the mic sends silence, unless his voice is louder than gateLevel (talking close to the phone still stops her).
+      const busy = herTalking() || ctx.currentTime < (GL.playAt || 0) + (LIP.node ? LIP.node.delay : 0) + 0.6;
+      if (GLA.muteWhileTalking && busy) return;   // only if her echo still gets in: she can not be cut off then
+      let inp = ev.inputBuffer.getChannelData(0);
+      if (GLA.echoGate && busy) { let sq = 0; for (let i = 0; i < inp.length; i++) sq += inp[i] * inp[i];
+        const rms = Math.sqrt(sq / inp.length); GLA.lastMicLevel = +rms.toFixed(3);
+        if (rms < GLA.gateLevel) inp = new Float32Array(inp.length); }   // her echo: send silence (the line stays open)
+      const all = new Float32Array(carry.length + inp.length);
       all.set(carry); all.set(inp, carry.length);
       const n = Math.floor(all.length / step), out = new Int16Array(n);
       for (let i = 0; i < n; i++) {                       // average each little window (cleaner than picking one sample: fewer wrong words)
@@ -4976,7 +5033,8 @@ window.addEventListener('resize', () => {
   if (typeof sayEl !== 'undefined' && sayEl) sayEl.addEventListener('keydown', typedLive, true);
 
   window.AIWorld.geminiLive = { start, stop, isOn: () => GL.on, state: () => ({ on: GL.on, ready: GL.ready, engine: GL.engine, plain: GL.plain, talking: herTalking(), ears: GL.ears }),
-    bargeIn, muteWhileTalking: false,
+    bargeIn, muteWhileTalking: false, greetFirst: false,   // LISTEN_FIRST_V1
+    echoGate: !!(window.AIWorld && window.AIWorld.phone), gateLevel: 0.12,   // PHONE_ECHO_GATE_V1 (phone: on)  ECHO_GATE_RESTORE_V1
     get ears() { return EARS_PICK; }, set ears(v) { v = String(v || 'auto'); if (!/^(auto|gemini|whisper|browser)$/.test(v)) v = 'auto'; EARS_PICK = v; try { localStorage.setItem('aiworld_live_ears', v); } catch (e) {} },
     note(text) {                                          // TV_AWARE_V1: tell her something without asking for an answer
       if (!(GL.on && GL.ready && GL.ws && GL.ws.readyState === 1)) return false;
@@ -5243,7 +5301,8 @@ window.addEventListener('resize', () => {
     night:   { exp: 1.1, bg: 0x0b1530, sky: 0x0d1838, sunC: 0x8aa6ff, sunI: 0.12, sunEl: 32, sunAz: 15, hemiS: 0x22304f, hemiG: 0x0b0907, hemiI: 0.16,
                bounce: 0.0, win: 0.12, winC: 0x4a66b0, env: 0.07, ceil: 0.55, shaft: 0.0, lamp: true, fairy: 1.0, dust: 0.0, beam: 0.0 },
   };
-  const WIN = { x: 0, y: 1.22, z: 3.54 };                       // window centre (inside face of the front wall)
+  const WIN = { x: BACKWIN.x, y: 1.22, z: BACKWIN.z };          // BACK_WINDOW_V1: window centre (inside face of the back wall)
+  for (const k in P) { P[k].dust = 0; P[k].beam = 0; P[k].shaft = 0; }   // the sunbeam/dust FX are made for the old front window: off
 
   // ---- renderer: filmic like a camera
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
@@ -5256,9 +5315,9 @@ window.addEventListener('resize', () => {
   scene.add(sun.target);
   for (const L of [RIG.keyL, RIG.fillL, RIG.edgeL]) { L.distance = 3.4; L.decay = 1.2; }   // PODCAST_3POINT_V1: her 3 lights reach her, not the whole small room
   const bounce = new THREE.PointLight(0xffe2c0, 0, 4.5, 2); bounce.position.set(0, 0.35, 1.8); scene.add(bounce);           // floor bounce near the sun patch
-  const winL = new THREE.PointLight(0xdcebff, 0, 7, 1.6); winL.position.set(0, 1.3, 2.9); scene.add(winL);                   // daylight from the window
-  const lampSpot = new THREE.SpotLight(0xffd2a0, 0, 6, Math.PI / 3, 0.6, 1.6); lampSpot.position.set(2.75, 1.5, -1.8);       // the lamp's pool of light
-  lampSpot.target.position.set(2.2, 0, -1.2); lampSpot.castShadow = true; lampSpot.shadow.mapSize.set(512, 512); lampSpot.shadow.bias = -0.002; lampSpot.shadow.normalBias = 0.02;
+  const winL = new THREE.PointLight(0xdcebff, 0, 7, 1.6); winL.position.set(BACKWIN.x, 1.3, -3.3); scene.add(winL);                   // daylight from the window
+  const lampSpot = new THREE.SpotLight(0xffd2a0, 0, 6, Math.PI / 3, 0.6, 1.6); lampSpot.position.set(LAYOUT.lamp[0], 1.5, LAYOUT.lamp[1]);       // the lamp's pool of light
+  lampSpot.target.position.set(3.1, 0, -2.5);   // OLD_LAYOUT_V1: pool on the sofa corner lampSpot.castShadow = true; lampSpot.shadow.mapSize.set(512, 512); lampSpot.shadow.bias = -0.002; lampSpot.shadow.normalBias = 0.02;
   Object.assign(lampSpot.shadow.camera, { near: 0.1, far: 5 }); scene.add(lampSpot, lampSpot.target);
   // SOFT_LIGHT_V1 (Imran 30 Nov: "smooth lighting, not sharp"): blurred shadow edges, a soft-edged lamp pool, a gentler key/fill ratio on her face
   renderer.shadowMap.type = THREE.PCFShadowMap;                                    // PCF honours shadow.radius (PCFSoft ignores it); no light bleeding like VSM
@@ -5269,13 +5328,13 @@ window.addEventListener('resize', () => {
   const tvL = new THREE.PointLight(0x7aa8ff, 0, 3.2, 1.8); tvL.position.set(-2.6, 1.5, 0.13); scene.add(tvL);                // TV glow
   // ROOM_LIGHT_FX_V1: fairy lights, dust in the sunbeam, soft light shaft (room/room_light_fx.js). Made now with the other lights.
   const FXL = window.RoomLightFX ? window.RoomLightFX.init({ THREE, scene, room, camera, renderer, sun, isPhone: !!window.AIWorld.phone,
-    roomBox: { x0: -3.13 - OPEN_GROW, x1: 3.09 + OPEN_GROW, y0: 0, y1: 3.01, z0: -3.82, z1: 3.54 }, rightWallLights: false }) : null;   // OPEN_ROOM_V1
+    roomBox: { x0: -3.13 - OPEN_GROW, x1: 3.09 + OPEN_GROW, y0: 0, y1: 3.01, z0: -3.82, z1: 3.54 }, rightWallLights: false, extraBar: false }) : null;   // OPEN_ROOM_V1
 
   // ---- the lamp: base, pole, shade (she switches it with {lamp:true/false})
   const shadeMat = new THREE.MeshStandardMaterial({ color: 0xf6ead8, emissive: 0xffc890, emissiveIntensity: 0, roughness: 0.9, side: THREE.DoubleSide, transparent: true, opacity: 0.96 });
-  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.25, 0.32, 28, 1, true), shadeMat); shade.position.set(2.75, 1.48, -1.8); shade.castShadow = false; room.add(shade);
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.25, 0.32, 28, 1, true), shadeMat); shade.position.set(LAYOUT.lamp[0], 1.48, LAYOUT.lamp[1]); shade.castShadow = false; room.add(shade);
   const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.03, 24), new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.4, metalness: 0.6 }));
-  lampBase.position.set(2.75, 0.015, -1.8); lampBase.castShadow = true; room.add(lampBase);
+  lampBase.position.set(LAYOUT.lamp[0], 0.015, LAYOUT.lamp[1]); lampBase.castShadow = true; room.add(lampBase);
   lampPole.material = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.35, metalness: 0.7 }); lampPole.scale.set(0.6, 0.85, 0.6); lampPole.position.y = 0.72;
   lampBulb.material = new THREE.MeshBasicMaterial({ color: 0xfff2d6 }); lampBulb.position.y = 1.42; lampBulb.scale.setScalar(0.25);
   if (MOOD.lampShade) MOOD.lampShade.visible = false; if (MOOD.lampHalo) MOOD.lampHalo.visible = false;
@@ -5296,7 +5355,7 @@ window.addEventListener('resize', () => {
     const g = c.createRadialGradient(32, 32, 4, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })();
   const contact = (x, z, w, d, o) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: blob, transparent: true, opacity: o, depthWrite: false }));
     m.rotation.x = -Math.PI / 2; m.position.set(x, 0.03, z); m.renderOrder = 1; room.add(m); return m; };
-  contact(2.05, 0.2, 2.4, 3.6, 0.32); contact(-2.6, 0.13, 1.3, 3.4, 0.3); contact(-0.55, 0.03, 1.3, 1.45, 0.28);
+  contact(4.38, -2.81, 3.6, 2.4, 0.32); contact(-2.6, 0.13, 1.3, 3.4, 0.3); contact(3.85, -1.0, 1.3, 1.45, 0.28);   // OLD_LAYOUT_V1
   const herShadow = contact(0, 0, 0.9, 0.9, 0.35);
   window.AIWorld.onFrame.push(() => { if (typeof girl !== 'undefined' && girl) herShadow.position.set(girl.position.x, 0.031, girl.position.z); });
 
@@ -5333,27 +5392,83 @@ window.addEventListener('resize', () => {
   // OPEN_ROOM_V1: take out the ceiling, the left and right walls and the stairs; make the floor, back wall and front wall longer.
   // Model units (before its 0.021 scale): left wall x -179.1..-173.4, right wall x 122.5..128.5, ceiling y 143..150.2.
   function openRoom(R) {
-    for (const n of ['Stair', 'PivotDoor001', 'Box001', 'Box002', 'Box003']) { const o = R.getObjectByName(n); if (o) o.visible = false; }   // stairs, door + frames of the right wall
+    for (const n of ['Stair', 'PivotDoor001']) { const o = R.getObjectByName(n); if (o) o.visible = false; }   // stairs, door of the right wall
     R.updateMatrixWorld(true);
+    oldLayout(R);
     const wall = R.getObjectByName('Wall'); if (!wall) { console.warn('open room: no Wall mesh'); return; }
     const G = OPEN_GROW / wall.matrixWorld.getMaxScaleOnAxis();           // metres -> model units
     const stretch = (geo) => { const P = geo.attributes.position;
       for (let i = 0; i < P.count; i++) { const x = P.getX(i); if (x <= -173) P.setX(i, x - G); else if (x >= 122.4) P.setX(i, x + G); }
       P.needsUpdate = true; geo.computeBoundingBox(); geo.computeBoundingSphere(); };
-    const geo = wall.geometry, P = geo.attributes.position, I = geo.index, keep = [];
+    const geo = wall.geometry, P = geo.attributes.position, I = geo.index, keep = [], front = [];
     for (let t = 0; t < I.count; t += 3) { const v = [I.getX(t), I.getX(t + 1), I.getX(t + 2)];
       const ys = v.map(i => P.getY(i)), xs = v.map(i => P.getX(i)), zs = v.map(i => P.getZ(i));
       const endCap = Math.max(...zs) <= -177.5 || Math.min(...zs) >= 172.5;                // the ends of the back / front wall: keep
       if (Math.min(...ys) >= 142.9 && Math.max(...ys) - Math.min(...ys) < 0.01) continue;   // ceiling (flat, at the top)
       if (!endCap && Math.max(...xs) <= -173) continue;                                     // left wall
       if (!endCap && Math.min(...xs) >= 122.4) continue;                                    // right wall
+      if (Math.min(...zs) >= 170) { front.push(...v); continue; }                           // BACK_WINDOW_V1: front wall (with the window) -> moved below
+      if (Math.max(...zs) <= -177.5) continue;                                              // old back wall: replaced by the turned front wall
       keep.push(...v); }
     geo.setIndex(keep); stretch(geo);
+    // BACK_WINDOW_V1: the front wall turned 180 deg becomes the back wall. Its inner face (z 172.2) lands on the old back wall's
+    // inner face (z -177.9); the window centre (x -23.8) lands on BACKWIN.x; both ends are moved back to the old wall ends.
+    { const pos = new Float32Array(front.length * 3), wx = (BACKWIN.x - wall.matrixWorld.elements[12]) / wall.matrixWorld.getMaxScaleOnAxis();
+      const a = wx + (-23.8), shift = (-179.1 - G) - (a - (128.5 + G));             // x' = a - x; ends: x' < -100 or > 100 move by 'shift'
+      front.forEach((vi, k) => { let x = P.getX(vi); if (x <= -173) x -= G; else if (x >= 122.4) x += G;
+        let nx = a - x; if (nx < -100 || nx > 100) nx += shift; pos[k * 3] = nx; pos[k * 3 + 1] = P.getY(vi); pos[k * 3 + 2] = -P.getZ(vi) - 5.7; });
+      const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g2.computeVertexNormals(); g2.computeBoundingBox(); g2.computeBoundingSphere();
+      const bw = new THREE.Mesh(g2, wall.material); bw.name = 'Wall'; bw.position.copy(wall.position); bw.quaternion.copy(wall.quaternion); bw.scale.copy(wall.scale);
+      wall.parent.add(bw); }
+    // BACK_WINDOW_V1: a plain wall behind the TV (the old left wall line, inner face x -3.13, back wall to the old front line)
+    { const g3 = new THREE.BoxGeometry(0.12, 3.15, 7.47); g3.deleteAttribute('uv');   // no UVs: the room textures make world-space ones
+      const lw = new THREE.Mesh(g3, wall.material); lw.name = 'Wall'; lw.position.set(-3.19, 1.575, -0.135); R.add(lw); }
     for (const n of ['Plane001', 'Plane003']) { const o = R.getObjectByName(n); if (o) stretch(o.geometry); }   // floor + skirting strip
     // ground outside the room, so the open sides do not end in the sky
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x6f8455, roughness: 1 }));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; ground.name = 'OpenGround'; scene.add(ground);
     console.log('open room: ' + (keep.length / 3) + ' wall triangles kept of ' + (I.count / 3));
+  }
+  // OLD_LAYOUT_V1: move the model's sofa, cushions, 3 frames, coffee table and rug (world moves, kept in their own parents)
+  function moveWorld(o, M) { o.updateMatrixWorld(true); const w = M.clone().multiply(o.matrixWorld);
+    w.premultiply(new THREE.Matrix4().copy(o.parent.matrixWorld).invert()); w.decompose(o.position, o.quaternion, o.scale); o.updateMatrixWorld(true); }
+  function oldLayout(R) {
+    const [fx, fz] = LAYOUT.sofaFrom, [tx, tz] = LAYOUT.sofaTo;
+    const MS = new THREE.Matrix4().makeTranslation(tx, 0, tz).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)).multiply(new THREE.Matrix4().makeTranslation(-fx, 0, -fz));
+    for (const n of ['sOFA', 'Box004', 'Box006', 'Box001', 'Box002', 'Box003']) { const o = R.getObjectByName(n); if (o) moveWorld(o, MS); }
+    const MT = new THREE.Matrix4().makeTranslation(LAYOUT.tblD[0], 0, LAYOUT.tblD[1]);
+    for (const n of ['Box005', 'tAPETE']) { const o = R.getObjectByName(n); if (o) moveWorld(o, MT); }
+    // funny pictures in the 3 frames (frames were on the right wall at x 3.02, y 1.02..1.91; now on the back wall over the sofa)
+    const pics = [funnyPic(0), funnyPic(1), funnyPic(2)];
+    [-0.596, 0.282, 1.116].forEach((z, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.76), new THREE.MeshStandardMaterial({ map: pics[i], roughness: 0.85 }));
+      m.position.set(tx + (z - fz), 1.468, -3.772); m.name = 'FunnyPic' + (i + 1); m.receiveShadow = true; scene.add(m); });
+  }
+  function funnyPic(k) {   // 3 funny pictures drawn on a canvas (no files): 0.44 x 0.76 m each
+    const cv = document.createElement('canvas'); cv.width = 290; cv.height = 500; const c = cv.getContext('2d');
+    const bg = ['#fff3e0', '#e8f4ff', '#f3ffe8'][k]; c.fillStyle = bg; c.fillRect(0, 0, 290, 500);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 6; c.lineJoin = c.lineCap = 'round'; c.strokeStyle = '#222';
+    const txt = (t, y, size, col, font) => { c.font = (font || 'bold ') + size + 'px "Comic Sans MS", "Segoe Print", sans-serif'; c.fillStyle = col || '#222'; c.fillText(t, 145, y); };
+    if (k === 0) {            // LIVE LAUGH ROAST, with a little flame
+      txt('LIVE', 80, 64, '#e85d75'); txt('LAUGH', 170, 64, '#f0a030'); txt('ROAST', 260, 64, '#d6336c');
+      c.fillStyle = '#ff7a1a'; c.beginPath(); c.moveTo(145, 330); c.bezierCurveTo(85, 400, 110, 470, 145, 470); c.bezierCurveTo(180, 470, 205, 400, 165, 360);
+      c.bezierCurveTo(160, 390, 150, 395, 145, 330); c.fill(); c.stroke();
+      c.fillStyle = '#ffd43b'; c.beginPath(); c.ellipse(148, 440, 18, 26, 0, 0, 7); c.fill();
+    } else if (k === 1) {     // Employee of the month: a potato
+      txt('EMPLOYEE', 52, 40, '#1c4f9c'); txt('OF THE MONTH', 98, 34, '#1c4f9c');
+      c.fillStyle = '#c99a5b'; c.beginPath(); c.ellipse(145, 270, 95, 120, 0.25, 0, 7); c.fill(); c.stroke();
+      c.fillStyle = '#8a6334'; for (const [x, y] of [[100, 210], [190, 330], [120, 350], [200, 220]]) { c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); }
+      c.fillStyle = '#222'; c.beginPath(); c.arc(118, 255, 9, 0, 7); c.arc(172, 255, 9, 0, 7); c.fill();
+      c.beginPath(); c.arc(145, 290, 32, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+      txt('(he never talks back)', 440, 24, '#555', 'italic ');
+    } else {                  // No roof. No walls. No problem.
+      c.fillStyle = '#ffd43b'; c.beginPath(); c.arc(220, 80, 38, 0, 7); c.fill(); c.stroke();
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(70, 90, 26, 0, 7); c.arc(100, 78, 32, 0, 7); c.arc(130, 92, 24, 0, 7); c.fill(); c.stroke();
+      c.strokeRect(70, 210, 150, 110); c.fillStyle = '#a0522d'; c.fillRect(128, 260, 34, 60); c.strokeRect(128, 260, 34, 60);
+      c.setLineDash([10, 10]); c.beginPath(); c.moveTo(60, 210); c.lineTo(145, 150); c.lineTo(230, 210); c.stroke(); c.setLineDash([]);
+      txt('NO ROOF.', 370, 40, '#2b8a3e'); txt('NO WALLS.', 415, 40, '#2b8a3e'); txt('NO PROBLEM.', 462, 40, '#e8590c');
+    }
+    c.lineWidth = 10; c.strokeStyle = '#ffffff'; c.strokeRect(5, 5, 280, 490);
+    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
   }
   function onRoom(g) {
     const R = g.scene; R.name = 'NewRoom'; LT.room = R;
@@ -5479,6 +5594,28 @@ window.addEventListener('resize', () => {
 })();
 </script>
 <script src="phone/phone_ui.js"></script>
-<script>setTimeout(() => document.body.classList.add('ui-ready'), 3000);   // NO_FLASH_V1: if the new look did not load, show the old bar after 3 s</script>
+<script>setTimeout(() => document.body.classList.add('ui-ready'), 3000);   // NO_FLASH_V1: if the new look did not load, show the old bar after 3 s
+(function () {   // SOUND_TEST_V1 (Imran 1 Dec: "voice is not coming through"): two buttons (on the phone they sit in More)
+  const bar = document.getElementById('bar'); if (!bar) return;
+  const note = (m) => { console.log('[sound test] ' + m); try { window.dispatchEvent(new CustomEvent('aiworld-note', { detail: m })); } catch (e) {} };
+  const lipText = () => { const L = lipsyncApi(); return !L.on ? 'lip sync off' : L.ready ? 'lip sync on (' + L.model + ', delay ' + L.delay + ' s)' : L.failed ? 'lip sync failed: ' + L.failed : 'lip sync loading'; };
+  // Sound test: a 0.6 s tone through her voice path (same way as her voice: VOICE.inp -> lip sync -> speakers)
+  const t = document.createElement('button'); t.id = 'soundtest'; t.textContent = 'Sound test'; t.title = 'play a short tone the same way her voice plays';
+  t.addEventListener('click', () => {
+    try {
+      const ctx = voiceCtx(); const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 440; g.gain.value = 0.25;
+      o.connect(g); g.connect(VOICE.inp); o.start(); o.stop(ctx.currentTime + 0.6);
+      setTimeout(() => note('Sound test: audio ' + ctx.state + ', ' + lipText() + ', voice speed ' + ((window.AIWorld && window.AIWorld.voiceSpeed) || 1)), 300);
+    } catch (e) { note('Sound test failed: ' + (e && e.message || e)); }
+  });
+  // Lip sync on/off: off = her voice goes straight to the speakers (needs a reload to take the model out of the path)
+  const b = document.createElement('button'); b.id = 'lipbtn';
+  const label = () => { b.textContent = 'Lip sync: ' + (lipsyncApi().on ? 'on' : 'off'); };
+  b.addEventListener('click', () => { const on = !lipsyncApi().on; lipsyncApi(on);
+    if (!on && LIP.node && VOICE.inp) { try { VOICE.inp.disconnect(); VOICE.inp.connect(VOICE.analyser); LIP.node.output.disconnect(); LIP.node = null; } catch (e) {} }
+    label(); note('Lip sync ' + (on ? 'on' : 'off') + ' - ' + lipText()); });
+  label(); bar.appendChild(t); bar.appendChild(b);
+})();
+</script>
 </body>
 </html>
