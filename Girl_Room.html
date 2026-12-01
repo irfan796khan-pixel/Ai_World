@@ -1520,17 +1520,18 @@ function mixLoad(c, t) {
 }
 // Only start a motion when there is open floor around her (about 1 m: arms and steps must not go into the
 // table, sofa, TV stand, stairs, walls ...). Uses the same furniture list as her walking.
-function roomForMotion() { return roomAt(girl.position.x, girl.position.z); }
-function roomAt(x, z) {
-  if (cellBlocked(x, z)) return false;
-  for (let k = 0; k < 12; k++) { const an = k * Math.PI / 6; if (cellBlocked(x + Math.sin(an) * 0.6, z + Math.cos(an) * 0.6)) return false; }
+const needR = (c) => c && c.big ? 1.1 : 0.6;                  // big dances need open floor 1.1 m all around, the rest 0.6 m
+function roomForMotion(c) { return roomAt(girl.position.x, girl.position.z, needR(c)); }
+function roomAt(x, z, R) {
+  R = R || 0.6; if (cellBlocked(x, z)) return false;
+  for (const rr of [R * 0.5, R]) for (let k = 0; k < 12; k++) { const an = k * Math.PI / 6; if (cellBlocked(x + Math.sin(an) * rr, z + Math.cos(an) * rr)) return false; }
   return true;
 }
-function openSpotNear() {                                      // nearest point (up to 2.5 m away) with open floor all around
+function openSpotNear(R) {                                     // nearest point (up to 3.5 m away) with open floor all around
   const x = girl.position.x, z = girl.position.z;
-  for (let r = 0.4; r <= 2.5; r += 0.2) for (let k = 0; k < 16; k++) {
+  for (let r = 0.4; r <= 3.5; r += 0.2) for (let k = 0; k < 16; k++) {
     const an = k * Math.PI / 8, px = x + Math.sin(an) * r, pz = z + Math.cos(an) * r;
-    if (roomAt(px, pz)) return { x: px, z: pz };
+    if (roomAt(px, pz, R)) return { x: px, z: pz };
   }
   return null;
 }
@@ -1545,14 +1546,20 @@ function mixTick(t, idleNow) {
   if (!idleNow) { MIXLIB.next = Math.max(MIXLIB.next, t + 6); return false; }
   if (!MIXLIB.next) MIXLIB.next = t + 8 + Math.random() * 8;
   if (t < MIXLIB.next || MIXLIB.loading) return false;
-  if (!roomForMotion()) {                                       // too close to furniture: step to the nearest open spot first
-    const sp = (!MIXLIB.stepT || t - MIXLIB.stepT > 25) && openSpotNear();
+  if (!MIXLIB.pick) {                                           // choose the next clip first, then make room for it
+    const fresh = MIXLIB.list.filter(c => !MIXLIB.used.includes(c.file));
+    const pool = fresh.length ? fresh : MIXLIB.list;
+    MIXLIB.pick = pool[Math.floor(Math.random() * pool.length)]; MIXLIB.tries = 0;
+  }
+  const c = MIXLIB.pick;
+  if (!roomForMotion(c)) {                                      // too close to furniture: step to the nearest open spot first
+    const sp = (!MIXLIB.stepT || t - MIXLIB.stepT > 25) && openSpotNear(needR(c));
     if (sp) { MIXLIB.stepT = t; window.AIWorld.act([{ walk: { x: sp.x, z: sp.z } }, { face: 'camera' }]); }
+    if (!sp || ++MIXLIB.tries > 3) MIXLIB.pick = null;        // no open spot big enough: pick another clip next time
     MIXLIB.next = t + 4; return false;
   }
-  const fresh = MIXLIB.list.filter(c => !MIXLIB.used.includes(c.file));
-  const pool = fresh.length ? fresh : MIXLIB.list;
-  mixLoad(pool[Math.floor(Math.random() * pool.length)], t);
+  MIXLIB.pick = null;
+  mixLoad(c, t);
   MIXLIB.next = t + 1e9;
   return false;
 }
@@ -1720,7 +1727,7 @@ window.AIWorld = {
   get moodStrength() { return MOOD_STRENGTH; }, set moodStrength(v) { MOOD_STRENGTH = Math.max(0, +v || 0); },
   reply: handleReply,         // AIWorld.reply({response, emotion:'amused', animation:'wave' | actions:[...], audio: blob})
   motions(on) { if (on !== undefined) MIXLIB.on = !!on; return { on: MIXLIB.on, count: MIXLIB.list.length, playing: MIXLIB.cur && MIXLIB.cur.name }; },
-  playMotion(name) { if (!roomForMotion()) return 'no room here (furniture too close)'; const q = String(name || '').toLowerCase(); const c = MIXLIB.list.find(x => (x.name + ' ' + (x.desc || '')).toLowerCase().includes(q)); if (c) mixLoad(c, 0); return c ? c.name : null; },
+  playMotion(name) { const q = String(name || '').toLowerCase(); const c = MIXLIB.list.find(x => (x.name + ' ' + (x.desc || '')).toLowerCase().includes(q)); if (!c) return null; if (!roomForMotion(c)) return 'no room here (furniture too close)'; mixLoad(c, 0); return c.name; },
   onFrame: []                 // push functions (t, dt) => {...} to run every frame
 };
 // FACE_CLIPS_V1: ?faces=1 shows a button for every face motion (bottom left), to try them
