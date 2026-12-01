@@ -155,6 +155,11 @@ glass.castShadow = true; book.castShadow = true;
 // RM = the room's numbers that used to be written into the code (old room values are the defaults).
 const NEWROOM = !/[?&]room=old\b/.test(location.search) && (() => { try { return localStorage.getItem('aiworld_room') !== 'old'; } catch (e) { return true; } })();
 const OPEN_GROW = 3.2;                                        // OPEN_ROOM_V1: metres added on the left and on the right (path grid reaches 6.3)
+// OLD_LAYOUT_V1 (Imran, 1 Dec: "re-arrange like the old one, sofa in one corner, keep the 3 frames, put some funny text or image"):
+// like the old room: the corner sofa against the back wall in the back-right corner, the coffee table + rug in front of it,
+// the floor lamp next to it, the 3 frames on the back wall over the sofa (funny pictures in them).
+// The sofa (+ cushions + frames) turns 90 deg around its old centre (2.03, 0.22) and moves to (4.4, -2.79): old (x, z) -> (4.4 + (z - 0.22), -2.79 - (x - 2.03)).
+const LAYOUT = { sofaFrom: [2.03, 0.22], sofaTo: [4.4, -2.79], tblD: [4.395, -1.03], lamp: [2.45, -3.35] };
 const RM = {
   bounds: { x0: -6.7, x1: 6.7, z0: -5.8, z1: 6.7 },          // things that fly stop here
   nav: { x0: -6.3, x1: 6.3, z0: -6.3, z1: 6.3 },             // where she can walk
@@ -173,28 +178,31 @@ if (NEWROOM) {
     nav: { x0: -2.8, x1: 2.75, z0: -3.5, z1: 3.2 },
     stand: { x0: -2.7, x1: 2.6, z0: -3.4, z1: 3.1 },
     cine: { x0: -2.95, x1: 2.9, z0: -3.65, z1: 3.4, y0: 0.35, y1: 2.85 },
-    supports: [{ x0: 1.85, x1: 2.75, z0: -1.3, z1: 1.7, y: 0.45 }, { x0: 1.1, x1: 1.9, z0: 0.9, z1: 1.72, y: 0.45 },
+    supports: [{ x0: 2.88, x1: 5.88, z0: -3.51, z1: -2.61, y: 0.45 }, { x0: 5.08, x1: 5.9, z0: -2.66, z1: -1.86, y: 0.45 },   // OLD_LAYOUT_V1: sofa seat, chaise
                { x0: -3.03, x1: -2.17, z0: -1.37, z1: 1.64, y: 0.75 }],
-    tableTop: 0.245, tbl: { px: -0.1, h: 0.245, w: 0.89 },
-    place: { sofa: [2.4, 0.2], window: [0, 3.15], plant: [2.0, 2.6], tv: [-1.9, 0.13], lamp: [2.3, -1.8], board: [0.9, -3.4] },
+    tableTop: 0.245, tbl: { px: 4.295, h: 0.245, w: 0.89 },   // OLD_LAYOUT_V1: table moved in front of the sofa
+    place: { sofa: [4.38, -3.16], window: [0, 3.15], plant: [2.0, 2.6], tv: [-1.9, 0.13], lamp: [2.3, -2.7], board: [0.4, -3.4] },
     tvCam: { goal: [1.35, 1.75, 0.75], look: [-3.0, 1.45, 0.13] }, shelfCam: { goal: [0.6, 1.8, 0.9], look: [-2.9, 1.2, 2.6] },
-    stage: { x: -1.55, z: 1.9 }, sculptTable: { x: -0.545, y: 0.25, z: 0.03 }, statue: { x: 0.55, z: 2.0 },
+    stage: { x: -1.55, z: 1.9 }, sculptTable: { x: 3.85, y: 0.25, z: -1.0 }, statue: { x: 0.55, z: 2.0 },
   });
   // OPEN_ROOM_V1 (Imran, 1 Dec: "make room bigger, no roof, remove 2 side walls, remove stairs"):
   // the left and right walls, the ceiling and the stairs are taken out when the model loads, and the floor,
   // back wall and front wall are made OPEN_GROW metres longer on each side (6.2 m wide -> 12.6 m). Depth is the same.
   for (const k of ['bounds', 'nav', 'stand', 'cine']) { RM[k].x0 -= OPEN_GROW; RM[k].x1 += OPEN_GROW; }
   RM.cine.y1 = 4.5;                                           // no ceiling: the film camera may go higher
+  // OPEN_CAM_V1 (Imran: "camera doesn't move freely, gets stuck"): your own camera gets a big box (open sides, no roof);
+  // only the back wall still stops it (behind it you would only see the wall). The film camera keeps RM.cine.
+  RM.userCam = { x0: -16, x1: 16, y0: 0.3, y1: 15, z0: -3.6, z1: 16 };
   Object.assign(ROOM_SPOTS, {
     center: { x: 0.5, z: 0.1, name: 'Middle of the room' },
-    sofa: { x: 1.5, z: -0.3, name: 'Sofa', face: -Math.PI / 2 },        // sits facing the TV; the seat is behind her (+x)
+    sofa: { x: 3.88, z: -2.26, name: 'Sofa', face: 0 },                 // OLD_LAYOUT_V1: sits facing the room; the seat is behind her (-z)
     window: { x: 0, z: 2.95, name: 'Window', face: 0 },
     plant: { x: 1.45, z: 2.75, name: 'Indoor Plant', face: Math.PI / 2 },
     front: { x: 0.3, z: 1.9, name: 'Right in Front of You' },
     tv: { x: -1.58, z: 0.13, name: 'TV', face: -Math.PI / 2 },
     ball: { x: 0.2, z: 2.3, name: 'Ball' },
-    table: { x: -1.45, z: 0.03, name: 'Coffee Table', face: Math.PI / 2 },
-    lamp: { x: 2.15, z: -1.8, name: 'Floor Lamp', face: Math.PI / 2 },
+    table: { x: 2.945, z: -1.0, name: 'Coffee Table', face: Math.PI / 2 },   // OLD_LAYOUT_V1
+    lamp: { x: 2.3, z: -2.6, name: 'Floor Lamp', face: Math.PI },
   });
   // the old room's walls, floor and furniture are hidden (the model has its own)
   for (const m of [floor, rug, backWall, leftWall, winFrame, winGlass, sofaBase, sofaBack, pot, leaves, tvStand]) m.visible = false;
@@ -202,12 +210,12 @@ if (NEWROOM) {
   tvFrame.position.set(-2.85, 1.455, 0.13); tv.position.set(-2.805, 1.455, 0.13);   // OPEN_ROOM_V1: stands on the TV stand (no left wall now)
   { const foot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.03, 0.6), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.4, metalness: 0.5 }));
     foot.position.set(-2.85, 0.765, 0.13); foot.castShadow = true; room.add(foot); }
-  lampPole.position.set(2.75, 0.75, -1.8); lampPole.scale.set(1, 0.88, 1); lampBulb.position.set(2.75, 1.42, -1.8); lampBulb.scale.setScalar(0.35);
-  lampLight.position.set(2.75, 1.62, -1.8);
-  board.position.set(0.9, 1.75, -3.79); boardFrame.position.set(0.9, 1.75, -3.81);
+  lampPole.position.set(LAYOUT.lamp[0], 0.75, LAYOUT.lamp[1]); lampPole.scale.set(1, 0.88, 1); lampBulb.position.set(LAYOUT.lamp[0], 1.42, LAYOUT.lamp[1]); lampBulb.scale.setScalar(0.35);
+  lampLight.position.set(LAYOUT.lamp[0], 1.62, LAYOUT.lamp[1]);
+  board.position.set(0.4, 1.75, -3.79); boardFrame.position.set(0.4, 1.75, -3.81);   // OLD_LAYOUT_V1: 0.5 m left, room for the lamp
   // coffee table = the model's table (it is attached to this box when the room has loaded, so the flip still works)
-  table.geometry.dispose(); table.geometry = new THREE.BoxGeometry(0.89, 0.245, 1.04); table.position.set(-0.545, 0.1225, 0.03);
-  ball.position.set(0.6, 0.16, 2.3); glass.position.set(-0.75, 0.325, -0.18); book.position.set(-0.3, 0.27, 0.3);
+  table.geometry.dispose(); table.geometry = new THREE.BoxGeometry(0.89, 0.245, 1.04); table.position.set(3.85, 0.1225, -1.0);   // OLD_LAYOUT_V1
+  ball.position.set(0.6, 0.16, 2.3); glass.position.set(3.645, 0.325, -1.21); book.position.set(4.095, 0.27, -0.73);   // OLD_LAYOUT_V1: on the moved table
   camera.position.set(0.35, 1.75, 3.25); controls.target.set(-0.35, 1.0, -0.5); controls.update();
 }
 
@@ -983,12 +991,12 @@ const OBSTACLES = [
   { x0: -5.48, x1: -4.92, z0: -4.78, z1: -4.22 } // plant pot
 ];
 if (NEWROOM) OBSTACLES.splice(0, OBSTACLES.length,       // NEW_ROOM_V1 (the coffee table must stay number 1: the flip moves it)
-  { x0: 1.85, x1: 3.1, z0: -1.34, z1: 1.77 },             // sofa (main part, against the right wall)
-  { x0: -0.99, x1: -0.1, z0: -0.49, z1: 0.55 },           // coffee table
+  { x0: 2.84, x1: 5.95, z0: -3.86, z1: -2.61 },           // sofa (main part, against the back wall)   OLD_LAYOUT_V1
+  { x0: 3.405, x1: 4.295, z0: -1.52, z1: -0.48 },         // coffee table (in front of the sofa)
   { x0: 2.15, x1: 2.85, z0: 2.4, z1: 3.2 },               // plant pot
-  { x0: 1.09, x1: 1.85, z0: 0.85, z1: 1.77 },             // sofa chaise
+  { x0: 5.03, x1: 5.95, z0: -2.61, z1: -1.85 },           // sofa chaise
   { x0: -3.13, x1: -2.17, z0: -1.37, z1: 1.64 },          // TV stand
-  { x0: 2.55, x1: 2.95, z0: -2.0, z1: -1.6 });            // floor lamp
+  { x0: 2.25, x1: 2.65, z0: -3.55, z1: -3.15 });          // floor lamp (next to the sofa)
 const BODY_RADIUS = 0.35;
 const GRID = 0.2, HALF = 6.3;
 function cellBlocked(x, z) {
@@ -1399,8 +1407,8 @@ const POINT_AT = {    // where the real objects are (ROOM_SPOTS are the places s
   table: { x: 2.2, y: 0.42, z: -2.8 }, ball: { x: -1.6, y: 0.16, z: 1.6 }, lamp: { x: 5.4, y: 1.8, z: -5.3 }, board: { x: 1.2, y: 2.6, z: -5.84 }, center: { x: 0, y: 0, z: 0 }, front: { x: 0, y: 0, z: 1.7 }
 };
 if (NEWROOM) Object.assign(POINT_AT, {                     // NEW_ROOM_V1
-  tv: { x: -2.8, y: 1.45, z: 0.13 }, sofa: { x: 2.4, y: 0.6, z: 0.2 }, plant: { x: 2.45, y: 0.8, z: 2.75 }, window: { x: 0, y: 1.25, z: 3.54 },
-  table: { x: -0.55, y: 0.25, z: 0.03 }, ball: { x: 0.6, y: 0.16, z: 2.3 }, lamp: { x: 2.75, y: 1.5, z: -1.8 }, board: { x: 0.9, y: 1.75, z: -3.79 },
+  tv: { x: -2.8, y: 1.45, z: 0.13 }, sofa: { x: 4.38, y: 0.6, z: -3.16 }, plant: { x: 2.45, y: 0.8, z: 2.75 }, window: { x: 0, y: 1.25, z: 3.54 },
+  table: { x: 3.85, y: 0.25, z: -1.0 }, ball: { x: 0.6, y: 0.16, z: 2.3 }, lamp: { x: 2.45, y: 1.5, z: -3.35 }, board: { x: 0.4, y: 1.75, z: -3.79 },
   center: { x: 0.5, y: 0, z: 0.1 }, front: { x: 0.3, y: 0, z: 1.9 } });
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
 const fingerAxis = {};            // bone name -> local axis to curl around (sign included)
@@ -3061,7 +3069,7 @@ function flyTick(dt) {
 }
 
 // ---------------------------------------------------------------- the coffee table can be flipped (it tips over its far edge twice and lands upside down)
-const TBL = { home: { pos: table.position.clone(), rot: table.rotation.clone() }, flipped: false, a: 0, rect: NEWROOM ? { x0: -0.99, x1: -0.1, z0: -0.49, z1: 0.55 } : { x0: 1.35, x1: 3.05, z0: -3.25, z1: -2.35 } };
+const TBL = { home: { pos: table.position.clone(), rot: table.rotation.clone() }, flipped: false, a: 0, rect: NEWROOM ? { x0: 3.405, x1: 4.295, z0: -1.52, z1: -0.48 } : { x0: 1.35, x1: 3.05, z0: -3.25, z1: -2.35 } };
 const TABLE_RECT_HOME = { ...TBL.rect };
 function setTableAngle(a) {
   const P1 = V3(RM.tbl.px, 0, 0), C0 = V3(TBL.home.pos.x, TBL.home.pos.y, 0);   // NEW_ROOM_V1: far edge of the real table
@@ -4304,7 +4312,8 @@ function animate() {
   physicsTick(dt);
   for (const f of window.AIWorld.onFrame) { try { f(t, dt); } catch (e) { console.error(e); } }
   controls.update();
-  if (NEWROOM) cineClamp(camera.position);   // ROOM_CAM_CLAMP_V1 (Imran: "the room ends half way"): a pinch or drag can not take the camera through a wall
+  if (NEWROOM) { const C = RM.userCam || RM.cine, p = camera.position;   // OPEN_CAM_V1: your camera uses the big box
+    p.x = THREE.MathUtils.clamp(p.x, C.x0, C.x1); p.y = THREE.MathUtils.clamp(p.y, C.y0, C.y1); p.z = THREE.MathUtils.clamp(p.z, C.z0, C.z1); }   // ROOM_CAM_CLAMP_V1 (Imran: "the room ends half way"): a pinch or drag can not take the camera through a wall
   for (const f of window.AIWorld.beforeRender || []) { try { f(); } catch (e) { console.error(e); } }
   renderer.render(scene, camera);
   for (const f of window.AIWorld.afterRender) { try { f(); } catch (e) { console.error(e); } }
@@ -5286,8 +5295,8 @@ window.addEventListener('resize', () => {
   for (const L of [RIG.keyL, RIG.fillL, RIG.edgeL]) { L.distance = 3.4; L.decay = 1.2; }   // PODCAST_3POINT_V1: her 3 lights reach her, not the whole small room
   const bounce = new THREE.PointLight(0xffe2c0, 0, 4.5, 2); bounce.position.set(0, 0.35, 1.8); scene.add(bounce);           // floor bounce near the sun patch
   const winL = new THREE.PointLight(0xdcebff, 0, 7, 1.6); winL.position.set(0, 1.3, 2.9); scene.add(winL);                   // daylight from the window
-  const lampSpot = new THREE.SpotLight(0xffd2a0, 0, 6, Math.PI / 3, 0.6, 1.6); lampSpot.position.set(2.75, 1.5, -1.8);       // the lamp's pool of light
-  lampSpot.target.position.set(2.2, 0, -1.2); lampSpot.castShadow = true; lampSpot.shadow.mapSize.set(512, 512); lampSpot.shadow.bias = -0.002; lampSpot.shadow.normalBias = 0.02;
+  const lampSpot = new THREE.SpotLight(0xffd2a0, 0, 6, Math.PI / 3, 0.6, 1.6); lampSpot.position.set(LAYOUT.lamp[0], 1.5, LAYOUT.lamp[1]);       // the lamp's pool of light
+  lampSpot.target.position.set(3.1, 0, -2.5);   // OLD_LAYOUT_V1: pool on the sofa corner lampSpot.castShadow = true; lampSpot.shadow.mapSize.set(512, 512); lampSpot.shadow.bias = -0.002; lampSpot.shadow.normalBias = 0.02;
   Object.assign(lampSpot.shadow.camera, { near: 0.1, far: 5 }); scene.add(lampSpot, lampSpot.target);
   // SOFT_LIGHT_V1 (Imran 30 Nov: "smooth lighting, not sharp"): blurred shadow edges, a soft-edged lamp pool, a gentler key/fill ratio on her face
   renderer.shadowMap.type = THREE.PCFShadowMap;                                    // PCF honours shadow.radius (PCFSoft ignores it); no light bleeding like VSM
@@ -5302,9 +5311,9 @@ window.addEventListener('resize', () => {
 
   // ---- the lamp: base, pole, shade (she switches it with {lamp:true/false})
   const shadeMat = new THREE.MeshStandardMaterial({ color: 0xf6ead8, emissive: 0xffc890, emissiveIntensity: 0, roughness: 0.9, side: THREE.DoubleSide, transparent: true, opacity: 0.96 });
-  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.25, 0.32, 28, 1, true), shadeMat); shade.position.set(2.75, 1.48, -1.8); shade.castShadow = false; room.add(shade);
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.25, 0.32, 28, 1, true), shadeMat); shade.position.set(LAYOUT.lamp[0], 1.48, LAYOUT.lamp[1]); shade.castShadow = false; room.add(shade);
   const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.03, 24), new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.4, metalness: 0.6 }));
-  lampBase.position.set(2.75, 0.015, -1.8); lampBase.castShadow = true; room.add(lampBase);
+  lampBase.position.set(LAYOUT.lamp[0], 0.015, LAYOUT.lamp[1]); lampBase.castShadow = true; room.add(lampBase);
   lampPole.material = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.35, metalness: 0.7 }); lampPole.scale.set(0.6, 0.85, 0.6); lampPole.position.y = 0.72;
   lampBulb.material = new THREE.MeshBasicMaterial({ color: 0xfff2d6 }); lampBulb.position.y = 1.42; lampBulb.scale.setScalar(0.25);
   if (MOOD.lampShade) MOOD.lampShade.visible = false; if (MOOD.lampHalo) MOOD.lampHalo.visible = false;
@@ -5325,7 +5334,7 @@ window.addEventListener('resize', () => {
     const g = c.createRadialGradient(32, 32, 4, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })();
   const contact = (x, z, w, d, o) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: blob, transparent: true, opacity: o, depthWrite: false }));
     m.rotation.x = -Math.PI / 2; m.position.set(x, 0.03, z); m.renderOrder = 1; room.add(m); return m; };
-  contact(2.05, 0.2, 2.4, 3.6, 0.32); contact(-2.6, 0.13, 1.3, 3.4, 0.3); contact(-0.55, 0.03, 1.3, 1.45, 0.28);
+  contact(4.38, -2.81, 3.6, 2.4, 0.32); contact(-2.6, 0.13, 1.3, 3.4, 0.3); contact(3.85, -1.0, 1.3, 1.45, 0.28);   // OLD_LAYOUT_V1
   const herShadow = contact(0, 0, 0.9, 0.9, 0.35);
   window.AIWorld.onFrame.push(() => { if (typeof girl !== 'undefined' && girl) herShadow.position.set(girl.position.x, 0.031, girl.position.z); });
 
@@ -5362,8 +5371,9 @@ window.addEventListener('resize', () => {
   // OPEN_ROOM_V1: take out the ceiling, the left and right walls and the stairs; make the floor, back wall and front wall longer.
   // Model units (before its 0.021 scale): left wall x -179.1..-173.4, right wall x 122.5..128.5, ceiling y 143..150.2.
   function openRoom(R) {
-    for (const n of ['Stair', 'PivotDoor001', 'Box001', 'Box002', 'Box003']) { const o = R.getObjectByName(n); if (o) o.visible = false; }   // stairs, door + frames of the right wall
+    for (const n of ['Stair', 'PivotDoor001']) { const o = R.getObjectByName(n); if (o) o.visible = false; }   // stairs, door of the right wall
     R.updateMatrixWorld(true);
+    oldLayout(R);
     const wall = R.getObjectByName('Wall'); if (!wall) { console.warn('open room: no Wall mesh'); return; }
     const G = OPEN_GROW / wall.matrixWorld.getMaxScaleOnAxis();           // metres -> model units
     const stretch = (geo) => { const P = geo.attributes.position;
@@ -5383,6 +5393,47 @@ window.addEventListener('resize', () => {
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x6f8455, roughness: 1 }));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; ground.name = 'OpenGround'; scene.add(ground);
     console.log('open room: ' + (keep.length / 3) + ' wall triangles kept of ' + (I.count / 3));
+  }
+  // OLD_LAYOUT_V1: move the model's sofa, cushions, 3 frames, coffee table and rug (world moves, kept in their own parents)
+  function moveWorld(o, M) { o.updateMatrixWorld(true); const w = M.clone().multiply(o.matrixWorld);
+    w.premultiply(new THREE.Matrix4().copy(o.parent.matrixWorld).invert()); w.decompose(o.position, o.quaternion, o.scale); o.updateMatrixWorld(true); }
+  function oldLayout(R) {
+    const [fx, fz] = LAYOUT.sofaFrom, [tx, tz] = LAYOUT.sofaTo;
+    const MS = new THREE.Matrix4().makeTranslation(tx, 0, tz).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)).multiply(new THREE.Matrix4().makeTranslation(-fx, 0, -fz));
+    for (const n of ['sOFA', 'Box004', 'Box006', 'Box001', 'Box002', 'Box003']) { const o = R.getObjectByName(n); if (o) moveWorld(o, MS); }
+    const MT = new THREE.Matrix4().makeTranslation(LAYOUT.tblD[0], 0, LAYOUT.tblD[1]);
+    for (const n of ['Box005', 'tAPETE']) { const o = R.getObjectByName(n); if (o) moveWorld(o, MT); }
+    // funny pictures in the 3 frames (frames were on the right wall at x 3.02, y 1.02..1.91; now on the back wall over the sofa)
+    const pics = [funnyPic(0), funnyPic(1), funnyPic(2)];
+    [-0.596, 0.282, 1.116].forEach((z, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.76), new THREE.MeshStandardMaterial({ map: pics[i], roughness: 0.85 }));
+      m.position.set(tx + (z - fz), 1.468, -3.772); m.name = 'FunnyPic' + (i + 1); m.receiveShadow = true; scene.add(m); });
+  }
+  function funnyPic(k) {   // 3 funny pictures drawn on a canvas (no files): 0.44 x 0.76 m each
+    const cv = document.createElement('canvas'); cv.width = 290; cv.height = 500; const c = cv.getContext('2d');
+    const bg = ['#fff3e0', '#e8f4ff', '#f3ffe8'][k]; c.fillStyle = bg; c.fillRect(0, 0, 290, 500);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 6; c.lineJoin = c.lineCap = 'round'; c.strokeStyle = '#222';
+    const txt = (t, y, size, col, font) => { c.font = (font || 'bold ') + size + 'px "Comic Sans MS", "Segoe Print", sans-serif'; c.fillStyle = col || '#222'; c.fillText(t, 145, y); };
+    if (k === 0) {            // LIVE LAUGH ROAST, with a little flame
+      txt('LIVE', 80, 64, '#e85d75'); txt('LAUGH', 170, 64, '#f0a030'); txt('ROAST', 260, 64, '#d6336c');
+      c.fillStyle = '#ff7a1a'; c.beginPath(); c.moveTo(145, 330); c.bezierCurveTo(85, 400, 110, 470, 145, 470); c.bezierCurveTo(180, 470, 205, 400, 165, 360);
+      c.bezierCurveTo(160, 390, 150, 395, 145, 330); c.fill(); c.stroke();
+      c.fillStyle = '#ffd43b'; c.beginPath(); c.ellipse(148, 440, 18, 26, 0, 0, 7); c.fill();
+    } else if (k === 1) {     // Employee of the month: a potato
+      txt('EMPLOYEE', 52, 40, '#1c4f9c'); txt('OF THE MONTH', 98, 34, '#1c4f9c');
+      c.fillStyle = '#c99a5b'; c.beginPath(); c.ellipse(145, 270, 95, 120, 0.25, 0, 7); c.fill(); c.stroke();
+      c.fillStyle = '#8a6334'; for (const [x, y] of [[100, 210], [190, 330], [120, 350], [200, 220]]) { c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); }
+      c.fillStyle = '#222'; c.beginPath(); c.arc(118, 255, 9, 0, 7); c.arc(172, 255, 9, 0, 7); c.fill();
+      c.beginPath(); c.arc(145, 290, 32, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+      txt('(he never talks back)', 440, 24, '#555', 'italic ');
+    } else {                  // No roof. No walls. No problem.
+      c.fillStyle = '#ffd43b'; c.beginPath(); c.arc(220, 80, 38, 0, 7); c.fill(); c.stroke();
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(70, 90, 26, 0, 7); c.arc(100, 78, 32, 0, 7); c.arc(130, 92, 24, 0, 7); c.fill(); c.stroke();
+      c.strokeRect(70, 210, 150, 110); c.fillStyle = '#a0522d'; c.fillRect(128, 260, 34, 60); c.strokeRect(128, 260, 34, 60);
+      c.setLineDash([10, 10]); c.beginPath(); c.moveTo(60, 210); c.lineTo(145, 150); c.lineTo(230, 210); c.stroke(); c.setLineDash([]);
+      txt('NO ROOF.', 370, 40, '#2b8a3e'); txt('NO WALLS.', 415, 40, '#2b8a3e'); txt('NO PROBLEM.', 462, 40, '#e8590c');
+    }
+    c.lineWidth = 10; c.strokeStyle = '#ffffff'; c.strokeRect(5, 5, 280, 490);
+    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
   }
   function onRoom(g) {
     const R = g.scene; R.name = 'NewRoom'; LT.room = R;
