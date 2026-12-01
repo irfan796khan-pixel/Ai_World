@@ -4221,6 +4221,7 @@ function animate() {
   physicsTick(dt);
   for (const f of window.AIWorld.onFrame) { try { f(t, dt); } catch (e) { console.error(e); } }
   controls.update();
+  if (NEWROOM) cineClamp(camera.position);   // ROOM_CAM_CLAMP_V1 (Imran: "the room ends half way"): a pinch or drag can not take the camera through a wall
   for (const f of window.AIWorld.beforeRender || []) { try { f(); } catch (e) { console.error(e); } }
   renderer.render(scene, camera);
   for (const f of window.AIWorld.afterRender) { try { f(); } catch (e) { console.error(e); } }
