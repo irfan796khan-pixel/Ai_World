@@ -1531,7 +1531,7 @@ function handsAndTurnTick(t, dt) {
 
 
 // ============================================================================
-// 3c. REAL MOTION (Mixamo clips: idle, walking, running, waving, talking) — moves.json
+// 3c. REAL MOTION (Meshy clips since 3 Dec: idle, walking, running, waving, talking) — moves.json
 //   The clips were baked from Imran's Mixamo FBX files as "how much each bone turned in the world"
 //   (T-pose to clip pose). Her bones have other names (spine, thigh.L …) and some finger names sit on the
 //   other hand, so bones are matched by where they are on her body, not by name.
@@ -1576,21 +1576,23 @@ function smoothClips(clips) {
   return clips;
 }
 fetch('moves.json').then(r => r.json()).then(j => { MOCAP.clips = smoothClips(j.clips); if (loaded) prepareMocap(); }).catch(e => console.warn('moves.json not loaded — hand-made moves only', e));
-// MIXAMO_MOTIONS_V1 (Imran, 30 Nov): hundreds of real studio motions from Mixamo (idle, talk, gestures, emotions, dance),
-// one small file each in mixamo_motions/, listed in mixamo_motions/index.json (name, kind, seconds).
+// MESHY_MOTIONS_V1 (Imran, 3 Dec): 120 motions from the Meshy AI library (idle, talk, gestures, sit, sleep, drink, workout ...),
+// rigged on her shape at Meshy and baked onto her own 65 bones (tools/meshy_motions). One small file each in meshy_motions/,
+// listed in meshy_motions/index.json (name, kind, seconds, random, big). The old Mixamo clips were removed.
+// Only clips with random:true play by themselves; every clip can be played on request with playMotion.
 // While she stands idle (no walk, talk, wave or action), every 8-20 s she plays one at random, once, then eases back
 // to idle. Body + finger bones only: the face and mouth are never touched.
 //   AIWorld.motions()            -> { on, count, playing }
 //   AIWorld.motions(false|true)  -> turn the random idle motions off / on
 //   AIWorld.playMotion('Waving') -> play the first motion whose name contains that text, right now
-const MIXLIB = { list: [], on: true, next: 0, cur: null, used: [], loading: false };
+const MIXLIB = { list: [], all: [], on: true, next: 0, cur: null, used: [], loading: false };
 // PHONE_PURE_V1 (Imran 1 Dec: "very less motion on the phone"): the phone app packs only 12 calm clips (phone/build_www.py)
 // and waits 30-60 s between them. The laptop keeps all 190 and 8-20 s.
 const mixGap = () => (window.AIWorld && window.AIWorld.phone) ? 30 + Math.random() * 30 : 8 + Math.random() * 12;
-fetch('mixamo_motions/index.json').then(r => r.json()).then(j => { MIXLIB.list = (j.clips || []).filter(c => !c.loop); console.log('mixamo motions:', MIXLIB.list.length); }).catch(() => console.warn('mixamo_motions/index.json not loaded'));
+fetch('meshy_motions/index.json').then(r => r.json()).then(j => { MIXLIB.all = (j.clips || []).filter(c => !c.loop); MIXLIB.list = MIXLIB.all.filter(c => c.random !== false); console.log('meshy motions:', MIXLIB.all.length, '(' + MIXLIB.list.length + ' play by themselves)'); }).catch(() => console.warn('meshy_motions/index.json not loaded'));
 function mixLoad(c, t) {
   MIXLIB.loading = true;
-  return fetch('mixamo_motions/' + c.file).then(r => r.json()).then(clip => {
+  return fetch('meshy_motions/' + c.file).then(r => r.json()).then(clip => {
     MIXLIB.loading = false; MIXLIB.used.push(c.file); if (MIXLIB.used.length > 60) MIXLIB.used.shift();
     if (Array.isArray(clip.hipXZ)) for (let i = 0; i < clip.hipXZ.length; i++) clip.hipXZ[i] *= 0.4;   // less travel: stays where she stands
     MOCAP.clips.mix = clip;
@@ -1807,8 +1809,8 @@ window.AIWorld = {
   talking: () => FX.talking || FX.level > 0.05,
   get moodStrength() { return MOOD_STRENGTH; }, set moodStrength(v) { MOOD_STRENGTH = Math.max(0, +v || 0); },
   reply: handleReply,         // AIWorld.reply({response, emotion:'amused', animation:'wave' | actions:[...], audio: blob})
-  motions(on) { if (on !== undefined) MIXLIB.on = !!on; return { on: MIXLIB.on, count: MIXLIB.list.length, playing: MIXLIB.cur && MIXLIB.cur.name }; },
-  playMotion(name) { const q = String(name || '').toLowerCase(); const c = MIXLIB.list.find(x => (x.name + ' ' + (x.desc || '')).toLowerCase().includes(q)); if (!c) return null; if (!roomForMotion(c)) return 'no room here (furniture too close)'; mixLoad(c, 0); return c.name; },
+  motions(on) { if (on !== undefined) MIXLIB.on = !!on; return { on: MIXLIB.on, count: MIXLIB.all.length, random: MIXLIB.list.length, playing: MIXLIB.cur && MIXLIB.cur.name, names: MIXLIB.all.map(c => c.name) }; },
+  playMotion(name) { const q = String(name || '').toLowerCase(); const all = MIXLIB.all.length ? MIXLIB.all : MIXLIB.list; const c = all.find(x => x.name.toLowerCase() === q) || all.find(x => (x.name + ' ' + (x.desc || '')).toLowerCase().includes(q)); if (!c) return null; if (!roomForMotion(c)) return 'no room here (furniture too close)'; mixLoad(c, 0); return c.name; },
   onFrame: []                 // push functions (t, dt) => {...} to run every frame
 };
 // FACE_CLIPS_V1: ?faces=1 shows a button for every face motion (bottom left), to try them

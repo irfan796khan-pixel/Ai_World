@@ -1,0 +1,722 @@
+[
+ {
+  "action_id": 0,
+  "name": "Idle",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 11,
+  "name": "Idle 1",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 12,
+  "name": "Idle 2",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 243,
+  "name": "Idle 3",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 244,
+  "name": "Idle 4",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 245,
+  "name": "Idle 5",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 246,
+  "name": "Idle 6",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 247,
+  "name": "Idle 7",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 248,
+  "name": "Idle 8",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 249,
+  "name": "Idle 9",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 250,
+  "name": "Idle 10",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 251,
+  "name": "Idle 11",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 252,
+  "name": "Idle 12",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 253,
+  "name": "Idle 13",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 254,
+  "name": "Idle 14",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 599,
+  "name": "Idle 15",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 36,
+  "name": "Confused Scratch",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 48,
+  "name": "Mirror Viewing",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 32,
+  "name": "Chair Sit Idle Female",
+  "category": "DailyActions",
+  "sub_category": "Idle"
+ },
+ {
+  "action_id": 336,
+  "name": "Long Breathe and Look Around",
+  "category": "DailyActions",
+  "sub_category": "LookingAround"
+ },
+ {
+  "action_id": 338,
+  "name": "Short Breathe and Look Around",
+  "category": "DailyActions",
+  "sub_category": "LookingAround"
+ },
+ {
+  "action_id": 333,
+  "name": "Look Around Dumbfounded",
+  "category": "DailyActions",
+  "sub_category": "LookingAround"
+ },
+ {
+  "action_id": 2,
+  "name": "Alert",
+  "category": "DailyActions",
+  "sub_category": "LookingAround"
+ },
+ {
+  "action_id": 25,
+  "name": "Agree Gesture",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 26,
+  "name": "Angry Stomp",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 28,
+  "name": "Big Wave Hello",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 34,
+  "name": "Checkout Gesture",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 41,
+  "name": "Formal Bow",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 47,
+  "name": "Listening Gesture",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 49,
+  "name": "Motivational Cheer",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 50,
+  "name": "Phone Call Gesture",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 56,
+  "name": "Stand and Chat",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 290,
+  "name": "Wave One Hand",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 298,
+  "name": "Cheer with Both Hands Up",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 303,
+  "name": "Cheer with Both Hands",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 306,
+  "name": "Cheer with One Hand Up",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 308,
+  "name": "Talk Passionately",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 309,
+  "name": "Talk with Left Hand on Hip",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 310,
+  "name": "Talk with Left Hand Raised",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 311,
+  "name": "Stand Talking Angry",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 312,
+  "name": "Phone Conversation",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 313,
+  "name": "Talk with Hands Open",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 314,
+  "name": "Talk with Right Hand Open",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 315,
+  "name": "Hand on Hip Gesture",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 316,
+  "name": "Headache Relief",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 317,
+  "name": "Shrug",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 318,
+  "name": "Scheming Hand Rub",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 297,
+  "name": "Personalized Gesture",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 291,
+  "name": "Wave for Help",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 52,
+  "name": "Sit to Stand Transition Female",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 57,
+  "name": "Stand to Sit Transition Male",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 58,
+  "name": "Step to Sit Transition",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 60,
+  "name": "Walk to Sit",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 307,
+  "name": "Sitting Answering Questions",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 300,
+  "name": "Sit Cheer with Left Hand",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 304,
+  "name": "Seated Fist Pump",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 354,
+  "name": "Sitting Clap",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 355,
+  "name": "Sit Finger Wag No",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 356,
+  "name": "Sit Hands on Head Lean Back",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 357,
+  "name": "Sit Thumbs Up Right",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 358,
+  "name": "Sit Shout Hands on Mouth",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 362,
+  "name": "Sit Cross-legged",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 363,
+  "name": "Sit Cross-legged on Floor",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 364,
+  "name": "Sit on Chair Arms Crossed",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 360,
+  "name": "Sit to Standtransition Female 2",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 299,
+  "name": "Stand Clap and Sit Down",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 302,
+  "name": "Stand Wave and Sit Down",
+  "category": "DailyActions",
+  "sub_category": "Interacting"
+ },
+ {
+  "action_id": 344,
+  "name": "Stand Up 1",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 365,
+  "name": "Kneel on One Knee and Stand",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 366,
+  "name": "Falling Down",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 368,
+  "name": "Angry to Tantrum Sit",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 370,
+  "name": "Stand to Side Lying",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 371,
+  "name": "Sit Lie Bed",
+  "category": "DailyActions",
+  "sub_category": "Transitioning"
+ },
+ {
+  "action_id": 263,
+  "name": "Sleep on Desk",
+  "category": "DailyActions",
+  "sub_category": "Sleeping"
+ },
+ {
+  "action_id": 267,
+  "name": "Sleep Normally",
+  "category": "DailyActions",
+  "sub_category": "Sleeping"
+ },
+ {
+  "action_id": 268,
+  "name": "Sit and Doze Off",
+  "category": "DailyActions",
+  "sub_category": "Sleeping"
+ },
+ {
+  "action_id": 270,
+  "name": "Toss and Turn",
+  "category": "DailyActions",
+  "sub_category": "Sleeping"
+ },
+ {
+  "action_id": 271,
+  "name": "Wake Up and Look Up",
+  "category": "DailyActions",
+  "sub_category": "Sleeping"
+ },
+ {
+  "action_id": 272,
+  "name": "Lie on Chair, Sunbathe and Sleep",
+  "category": "DailyActions",
+  "sub_category": "Sleeping"
+ },
+ {
+  "action_id": 342,
+  "name": "Stand and Drink",
+  "category": "DailyActions",
+  "sub_category": "Drinking"
+ },
+ {
+  "action_id": 343,
+  "name": "Sit and Drink",
+  "category": "DailyActions",
+  "sub_category": "Drinking"
+ },
+ {
+  "action_id": 274,
+  "name": "Female Crouch Pick Up Place Side",
+  "category": "DailyActions",
+  "sub_category": "PickingUpItem"
+ },
+ {
+  "action_id": 281,
+  "name": "Female Bend Over Pick Up Inspect",
+  "category": "DailyActions",
+  "sub_category": "PickingUpItem"
+ },
+ {
+  "action_id": 278,
+  "name": "Female Stand Pick Fruit Basket",
+  "category": "DailyActions",
+  "sub_category": "PickingUpItem"
+ },
+ {
+  "action_id": 284,
+  "name": "Collect Object",
+  "category": "DailyActions",
+  "sub_category": "PickingUpItem"
+ },
+ {
+  "action_id": 319,
+  "name": "Air Squat",
+  "category": "DailyActions",
+  "sub_category": "WorkingOut"
+ },
+ {
+  "action_id": 326,
+  "name": "Jumping Jacks",
+  "category": "DailyActions",
+  "sub_category": "WorkingOut"
+ },
+ {
+  "action_id": 329,
+  "name": "Push Up",
+  "category": "DailyActions",
+  "sub_category": "WorkingOut"
+ },
+ {
+  "action_id": 330,
+  "name": "Situps",
+  "category": "DailyActions",
+  "sub_category": "WorkingOut"
+ },
+ {
+  "action_id": 320,
+  "name": "Bicep Curl",
+  "category": "DailyActions",
+  "sub_category": "WorkingOut"
+ },
+ {
+  "action_id": 27,
+  "name": "Big Heart Gesture",
+  "category": "BodyMovements",
+  "sub_category": "Acting"
+ },
+ {
+  "action_id": 29,
+  "name": "Call Gesture",
+  "category": "BodyMovements",
+  "sub_category": "Acting"
+ },
+ {
+  "action_id": 31,
+  "name": "Catching Breath",
+  "category": "BodyMovements",
+  "sub_category": "Acting"
+ },
+ {
+  "action_id": 44,
+  "name": "Happy Jump Female",
+  "category": "BodyMovements",
+  "sub_category": "Acting"
+ },
+ {
+  "action_id": 51,
+  "name": "Shouting Angrily",
+  "category": "BodyMovements",
+  "sub_category": "Acting"
+ },
+ {
+  "action_id": 59,
+  "name": "Victory Cheer",
+  "category": "BodyMovements",
+  "sub_category": "Acting"
+ },
+ {
+  "action_id": 387,
+  "name": "Half Squat with Thumb Up",
+  "category": "BodyMovements",
+  "sub_category": "Acting"
+ },
+ {
+  "action_id": 388,
+  "name": "Show Both Arm Muscles",
+  "category": "BodyMovements",
+  "sub_category": "Acting"
+ },
+ {
+  "action_id": 391,
+  "name": "Head Hold in Pain",
+  "category": "BodyMovements",
+  "sub_category": "Acting"
+ },
+ {
+  "action_id": 403,
+  "name": "Victory Fist Pump",
+  "category": "BodyMovements",
+  "sub_category": "Acting"
+ },
+ {
+  "action_id": 408,
+  "name": "Jazz Hands",
+  "category": "BodyMovements",
+  "sub_category": "Acting"
+ },
+ {
+  "action_id": 409,
+  "name": "Finger Wag No",
+  "category": "BodyMovements",
+  "sub_category": "Acting"
+ },
+ {
+  "action_id": 410,
+  "name": "Kick a Soccer Ball",
+  "category": "BodyMovements",
+  "sub_category": "Acting"
+ },
+ {
+  "action_id": 412,
+  "name": "Victory",
+  "category": "BodyMovements",
+  "sub_category": "Acting"
+ },
+ {
+  "action_id": 415,
+  "name": "Happy Sway Standing",
+  "category": "BodyMovements",
+  "sub_category": "Acting"
+ },
+ {
+  "action_id": 420,
+  "name": "Left Hand Bitten, Step Back",
+  "category": "BodyMovements",
+  "sub_category": "Acting"
+ },
+ {
+  "action_id": 460,
+  "name": "Jump with Arms Open",
+  "category": "BodyMovements",
+  "sub_category": "Jumping"
+ },
+ {
+  "action_id": 466,
+  "name": "Regular Jump",
+  "category": "BodyMovements",
+  "sub_category": "Jumping"
+ },
+ {
+  "action_id": 1,
+  "name": "Walking Woman",
+  "category": "WalkAndRun",
+  "sub_category": "Walking"
+ },
+ {
+  "action_id": 30,
+  "name": "Casual Walk",
+  "category": "WalkAndRun",
+  "sub_category": "Walking"
+ },
+ {
+  "action_id": 107,
+  "name": "Confident Strut",
+  "category": "WalkAndRun",
+  "sub_category": "Walking"
+ },
+ {
+  "action_id": 121,
+  "name": "Thoughtful Walk",
+  "category": "WalkAndRun",
+  "sub_category": "Walking"
+ },
+ {
+  "action_id": 122,
+  "name": "Texting Walk",
+  "category": "WalkAndRun",
+  "sub_category": "Walking"
+ },
+ {
+  "action_id": 559,
+  "name": "Sneaky Walk",
+  "category": "WalkAndRun",
+  "sub_category": "Walking"
+ },
+ {
+  "action_id": 544,
+  "name": "Walk Backward",
+  "category": "WalkAndRun",
+  "sub_category": "Walking"
+ },
+ {
+  "action_id": 543,
+  "name": "Step Back",
+  "category": "WalkAndRun",
+  "sub_category": "Walking"
+ },
+ {
+  "action_id": 576,
+  "name": "Idle Turn Left",
+  "category": "WalkAndRun",
+  "sub_category": "TurningAround"
+ },
+ {
+  "action_id": 586,
+  "name": "Idle Turn Right",
+  "category": "WalkAndRun",
+  "sub_category": "TurningAround"
+ },
+ {
+  "action_id": 584,
+  "name": "Walk Turn Right (female)",
+  "category": "WalkAndRun",
+  "sub_category": "TurningAround"
+ },
+ {
+  "action_id": 173,
+  "name": "Slap Reaction",
+  "category": "Fighting",
+  "sub_category": "GettingHit"
+ }
+]

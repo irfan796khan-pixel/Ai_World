@@ -33,22 +33,23 @@ for f in ["phone/phone_brain.js", "phone/phone_ui.js", "phone/prompts.json", "Gi
     src = os.path.join(ROOT, f)
     if os.path.exists(src):
         shutil.copy(src, os.path.join(WWW, os.path.basename(f)))
-# PHONE_MIXAMO_V1: her Mixamo motions (mixamo_motions/index.json + one file per clip) were not in the app, so they never loaded on the phone
+# PHONE_MIXAMO_V1: her motions (index.json + one file per clip) must be copied into the app or they never load on the phone
 # PHONE_PURE_V1 (Imran 1 Dec: "very less motion on the phone, load faster"): only 12 calm clips go into the app (no dances).
-MIX = os.path.join(ROOT, "mixamo_motions")
-PHONE_CLIPS = ["Idle", "Weight Shift", "Thinking", "Looking Around", "Standing Greeting", "Waving", "Head Nod Yes",
-               "Shrugging", "Happy Hand Gesture", "Blow A Kiss", "Standing Thumbs Up", "Look Over Shoulder"]
+# MESHY_MOTIONS_V1 (3 Dec): the Mixamo clips are gone; the phone gets 12 calm Meshy clips instead.
+MIX = os.path.join(ROOT, "meshy_motions")
+PHONE_CLIPS = ["Idle 1", "Idle 3", "Short Breathe and Look Around", "Agree Gesture", "Wave One Hand", "Listening Gesture",
+               "Shrug", "Talk with Hands Open", "Hand on Hip Gesture", "Big Heart Gesture", "Half Squat with Thumb Up", "Confused Scratch"]
 if os.path.isdir(MIX):
     import json
     idx = json.load(open(os.path.join(MIX, "index.json"), encoding="utf-8"))
     keep = []
     for name in PHONE_CLIPS:
-        c = next((c for c in idx["clips"] if c["name"] == name and c.get("kind") != "dance" and not c.get("loop") and c["file"] not in [k["file"] for k in keep]), None)
+        c = next((c for c in idx["clips"] if c["name"] == name and not c.get("loop") and c["file"] not in [k["file"] for k in keep]), None)
         assert c, "phone clip not found: " + name
-        keep.append(c)
-    os.makedirs(os.path.join(WWW, "mixamo_motions"))
+        keep.append(dict(c, random=True))
+    os.makedirs(os.path.join(WWW, "meshy_motions"))
     for c in keep:
-        shutil.copy(os.path.join(MIX, c["file"]), os.path.join(WWW, "mixamo_motions", c["file"]))
-    json.dump(dict(idx, clips=keep), open(os.path.join(WWW, "mixamo_motions", "index.json"), "w", encoding="utf-8"))
+        shutil.copy(os.path.join(MIX, c["file"]), os.path.join(WWW, "meshy_motions", c["file"]))
+    json.dump(dict(idx, count=len(keep), clips=keep), open(os.path.join(WWW, "meshy_motions", "index.json"), "w", encoding="utf-8"))
     print("phone motions:", len(keep), "of", len(idx["clips"]))
 print("www ready:", sorted(os.listdir(WWW)))
