@@ -62,9 +62,9 @@ Main loops in moves.json: idle = Idle 3, walking = Walking Woman, running = Mesh
 | 51 | Stand to Sit Transition Male | sit | 4.767 | no | 57 |
 | 52 | Step to Sit Transition | sit | 5.7 | no | 58 |
 | 53 | Walk to Sit | sit | 8.367 | no | 60 |
-| 54 | Sitting Answering Questions | talk | 9.7 | yes | 307 |
-| 55 | Sit Cheer with Left Hand | gesture | 2.7 | yes | 300 |
-| 56 | Seated Fist Pump | gesture | 3.3 | yes | 304 |
+| 54 | Sitting Answering Questions | sit | 9.7 | no | 307 |
+| 55 | Sit Cheer with Left Hand | sit | 2.7 | no | 300 |
+| 56 | Seated Fist Pump | sit | 3.3 | no | 304 |
 | 57 | Sitting Clap | sit | 3.367 | no | 354 |
 | 58 | Sit Finger Wag No | sit | 4.0 | no | 355 |
 | 59 | Sit Hands on Head Lean Back | sit | 4.833 | no | 356 |
@@ -74,8 +74,8 @@ Main loops in moves.json: idle = Idle 3, walking = Walking Woman, running = Mesh
 | 63 | Sit Cross-legged on Floor | sit | 2.533 | no | 363 |
 | 64 | Sit on Chair Arms Crossed | sit | 2.4 | no | 364 |
 | 65 | Sit to Standtransition Female 2 | sit | 2.3 | no | 360 |
-| 66 | Stand Clap and Sit Down | gesture | 4.2 | yes | 299 |
-| 67 | Stand Wave and Sit Down | gesture | 3.5 | yes | 302 |
+| 66 | Stand Clap and Sit Down | sit | 4.2 | no | 299 |
+| 67 | Stand Wave and Sit Down | sit | 3.5 | no | 302 |
 | 68 | Stand Up 1 | sit | 8.3 | no | 344 |
 | 69 | Kneel on One Knee and Stand | sit | 2.567 | no | 365 |
 | 70 | Falling Down | sit | 2.3 | no | 366 |

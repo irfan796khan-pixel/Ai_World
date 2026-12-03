@@ -21,7 +21,7 @@ def kind(p):
     if s == 'GettingHit': return 'reaction'
     return s.lower()
 ON_REQUEST_ONLY = {'sit', 'sleep', 'drink', 'pickup', 'workout', 'jump', 'walk', 'turn', 'reaction'}
-NOT_RANDOM_NAMES = {'Idle 14', 'Idle 5', 'Idle 2', 'Angry Stomp', 'Kick a Soccer Ball', 'Left Hand Bitten, Step Back', 'Shouting Angrily', 'Phone Call Gesture',
+NOT_RANDOM_NAMES = {'Sitting Answering Questions', 'Sit Cheer with Left Hand', 'Seated Fist Pump', 'Stand Clap and Sit Down', 'Stand Wave and Sit Down', 'Idle 14', 'Idle 5', 'Idle 2', 'Angry Stomp', 'Kick a Soccer Ball', 'Left Hand Bitten, Step Back', 'Shouting Angrily', 'Phone Call Gesture',
                     'Phone Conversation', 'Wave for Help', 'Formal Bow', 'Catching Breath', 'Happy Jump Female', 'Mirror Viewing',
                     'Head Hold in Pain', 'Headache Relief'}
 BIG = {'jump', 'workout', 'walk', 'turn', 'reaction'}
