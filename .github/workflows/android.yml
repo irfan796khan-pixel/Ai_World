@@ -3,9 +3,9 @@ name: Build phone app
 on:
   push:
     branches: [main]
-    paths: ['Girl_Room.html', 'Brain.py', 'her_story.txt', 'phone/**', 'android/**', '.github/workflows/android.yml']
+    paths: ['Girl_Room.html', 'Brain.py', 'her_story.txt', 'moves.json', 'meshy_motions/**', 'phone/**', 'android/**', '.github/workflows/android.yml']
   pull_request:
-    paths: ['Girl_Room.html', 'Brain.py', 'her_story.txt', 'phone/**', 'android/**', '.github/workflows/android.yml']
+    paths: ['Girl_Room.html', 'Brain.py', 'her_story.txt', 'moves.json', 'meshy_motions/**', 'phone/**', 'android/**', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
   contents: write
