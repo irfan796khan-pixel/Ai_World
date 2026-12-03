@@ -444,7 +444,9 @@
     const buf = V.ctx.createBuffer(1, f.length, 24000); buf.copyToChannel(f, 0);
     const src = V.ctx.createBufferSource(); src.buffer = buf; src.connect(V.inp || V.analyser);   // LIPSYNC_V1: through the lip sync model, like the laptop
     const sp = (window.AIWorld && window.AIWorld.voiceSpeed) || 1; src.playbackRate.value = sp;   // VOICE_SPEED_V1
-    GV.playAt = Math.max(V.ctx.currentTime + 0.03, GV.playAt); src.start(GV.playAt); GV.playAt += buf.duration / sp;
+    GV.playAt = Math.max(V.ctx.currentTime + 0.03, GV.playAt);
+    try { window.AIWorld.lipAhead.push(f, 24000, GV.playAt, sp); } catch (e) {}   // LIP_AHEAD_V1: mouth shapes timed to the exact play moment
+    src.start(GV.playAt); GV.playAt += buf.duration / sp;
     GV.srcs.push(src); src.onended = () => { GV.srcs = GV.srcs.filter(x => x !== src); };
     if (!job.started) { job.started = true; if (job.u.onstart) job.u.onstart({}); }
   }
@@ -481,7 +483,7 @@
     speak(u) { if (!S().gemini_api_key || S().phone_voice === 'android') { if (window.__androidSpeak) window.__androidSpeak(u); else if (u.onend) u.onend({}); return; }
       GV.queue.push({ u, gen: GV.gen, started: false }); gvNext(); },
     cancel() { GV.gen++; GV.queue = []; if (GV.cur) { clearTimeout(GV.cur.timer); GV.cur = null; try { GV.ws && GV.ws.close(); } catch (e) {} }   // a half-read line must not leak into the next one
-       GV.srcs.forEach(x => { try { x.stop(); } catch (e) {} }); GV.srcs = []; GV.playAt = 0;
+       GV.srcs.forEach(x => { try { x.stop(); } catch (e) {} }); GV.srcs = []; GV.playAt = 0; try { window.AIWorld.lipAhead.clear(); } catch (e) {}
       if (window.__androidStop) window.__androidStop(); }
   };
   // the browser's own speechSynthesis is read-only: put ours in its place this way
