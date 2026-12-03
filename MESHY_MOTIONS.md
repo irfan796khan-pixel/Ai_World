@@ -3,7 +3,7 @@
 120 moves from the Meshy AI animation library (no dances), rigged on her shape at Meshy and baked onto her own 65 bones.
 Her face, mouth and lip sync are not touched. The old Mixamo clips (mixamo_motions/, 190 clips) and the Mixamo loops in moves.json were removed.
 
-Main loops in moves.json: idle = Idle 3, walking = Walking Woman, running = Meshy Running, waving = Wave One Hand, talking = Stand and Chat.
+Main loops in moves.json: idle = Idle 12, walking = Walking Woman, running = Meshy Running, waving = Wave One Hand, talking = Stand and Chat.
 
 "Self" = yes means she may play it by herself while standing idle. Every move can be played on request: `AIWorld.playMotion('Shrug')`. Full list in the app: `AIWorld.motions().names`.
 
@@ -131,3 +131,7 @@ Main loops in moves.json: idle = Idle 3, walking = Walking Woman, running = Mesh
 | 120 | Slap Reaction | reaction | 4.867 | no | 173 |
 
 Rebuild: tools/meshy_motions (proxy.mjs makes the light copy, meshy_bake.py converts one clip, build_lib.py all 120, build_moves.py the 5 loops, stick.py draws check pictures).
+
+STANDUP_V1 (3 Dec, Imran: "standing looks drunk, crouched"): Meshy's standing moves had knees bent about 28 deg, hips about 5 cm low and swaying up to 7 cm. tools/meshy_motions/standup.py now keeps only 35 % of the leg bend, half the hip sway, and puts her lowest foot on the floor every frame. Done on the idle, talking and waving loops and on 56 standing moves (idle, look, talk, gesture, acting). Not on sitting, lying, workout, jumps, walks, turns, squats. Main idle changed from Idle 3 to Idle 12 (calmest one).
+
+POSTURE_V1 (3 Dec, Imran: "posture has to be 90 degrees, walk a little like 95 degrees, check all motions"): every move was measured on her real skeleton (back lean = hips to neck, forward/back and side). Many standing moves leaned back 5-11 deg (looks drunk), some forward 7-14 deg, the walk leaned back 4 deg. tools/meshy_motions/posture.py turns the whole upper body around the hips by one fixed amount per move so the average back is straight up (0 deg = 90) for standing moves and 5 deg forward (95) for walks; side lean set to 0. The motion inside each move (nods, gestures) is kept. 72 moves + idle/talking/waving/walking loops done, all within 0.5 deg. Left as made (meant to bend): Formal Bow, Catching Breath, Half Squat with Thumb Up, Left Hand Bitten, Kick a Soccer Ball, Happy Jump Female, Sneaky Walk, and all sitting, lying, sleeping, workout, pick-up, drink, jump moves. Running keeps its own 9 deg forward lean.
