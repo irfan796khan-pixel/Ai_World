@@ -34,22 +34,19 @@ for f in ["phone/phone_brain.js", "phone/phone_ui.js", "phone/prompts.json", "Gi
     if os.path.exists(src):
         shutil.copy(src, os.path.join(WWW, os.path.basename(f)))
 # PHONE_MIXAMO_V1: her motions (index.json + one file per clip) must be copied into the app or they never load on the phone
-# PHONE_PURE_V1 (Imran 1 Dec: "very less motion on the phone, load faster"): only 12 calm clips go into the app (no dances).
-# MESHY_MOTIONS_V1 (3 Dec): the Mixamo clips are gone; the phone gets 12 calm Meshy clips instead.
+# PHONE_PURE_V1 (Imran 1 Dec: "very less motion on the phone"): was 12 clips; replaced 3 Dec by PHONE_ALL_MOTIONS_V1 below.
+# MESHY_MOTIONS_V1 (3 Dec): the Mixamo clips are gone.
+# PHONE_ALL_MOTIONS_V1 (Imran 3 Dec: "Apk" = all motions on the phone too): all 120 Meshy clips go into the app,
+# each with its own "random" flag (calm standing ones play by themselves, the rest only when asked).
+# The phone still waits 30-60 s between self-played clips (PHONE_PURE_V1 in Girl_Room.html).
 MIX = os.path.join(ROOT, "meshy_motions")
-PHONE_CLIPS = ["Idle 1", "Idle 3", "Short Breathe and Look Around", "Agree Gesture", "Wave One Hand", "Listening Gesture",
-               "Shrug", "Talk with Hands Open", "Hand on Hip Gesture", "Big Heart Gesture", "Half Squat with Thumb Up", "Confused Scratch"]
 if os.path.isdir(MIX):
     import json
     idx = json.load(open(os.path.join(MIX, "index.json"), encoding="utf-8"))
-    keep = []
-    for name in PHONE_CLIPS:
-        c = next((c for c in idx["clips"] if c["name"] == name and not c.get("loop") and c["file"] not in [k["file"] for k in keep]), None)
-        assert c, "phone clip not found: " + name
-        keep.append(dict(c, random=True))
+    keep = [c for c in idx["clips"] if not c.get("loop")]
     os.makedirs(os.path.join(WWW, "meshy_motions"))
     for c in keep:
         shutil.copy(os.path.join(MIX, c["file"]), os.path.join(WWW, "meshy_motions", c["file"]))
     json.dump(dict(idx, count=len(keep), clips=keep), open(os.path.join(WWW, "meshy_motions", "index.json"), "w", encoding="utf-8"))
-    print("phone motions:", len(keep), "of", len(idx["clips"]))
+    print("phone motions:", len(keep), "of", len(idx["clips"]), "(" + str(sum(1 for c in keep if c.get("random") is not False)) + " play by themselves)")
 print("www ready:", sorted(os.listdir(WWW)))
