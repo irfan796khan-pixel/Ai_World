@@ -1586,8 +1586,8 @@ fetch('moves.json').then(r => r.json()).then(j => { MOCAP.clips = smoothClips(j.
 //   AIWorld.motions(false|true)  -> turn the random idle motions off / on
 //   AIWorld.playMotion('Waving') -> play the first motion whose name contains that text, right now
 const MIXLIB = { list: [], all: [], on: true, next: 0, cur: null, used: [], loading: false };
-// PHONE_PURE_V1 (Imran 1 Dec: "very less motion on the phone"): the phone app packs only 12 calm clips (phone/build_www.py)
-// and waits 30-60 s between them. The laptop keeps all 190 and 8-20 s.
+// PHONE_PURE_V1 (Imran 1 Dec: "very less motion on the phone"): the phone app now packs all 120 Meshy clips (phone/build_www.py, 3 Dec)
+// and waits 30-60 s between them. The laptop plays them every 8-20 s.
 const mixGap = () => (window.AIWorld && window.AIWorld.phone) ? 30 + Math.random() * 30 : 8 + Math.random() * 12;
 fetch('meshy_motions/index.json').then(r => r.json()).then(j => { MIXLIB.all = (j.clips || []).filter(c => !c.loop); MIXLIB.list = MIXLIB.all.filter(c => c.random !== false); console.log('meshy motions:', MIXLIB.all.length, '(' + MIXLIB.list.length + ' play by themselves)'); }).catch(() => console.warn('meshy_motions/index.json not loaded'));
 function mixLoad(c, t) {
