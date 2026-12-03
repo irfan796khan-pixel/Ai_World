@@ -530,6 +530,79 @@ function lipsyncFace() {          // her mouth values from the model for what is
   for (const k in o) o[k] *= (LIP_GAIN[k] ?? 1);
   return o;
 }
+// ============================================================================
+// LIP_AHEAD_V1 (Imran 3 Dec, phone: "her mouth movement with the voice is the only problem left").
+// Gemini sends her voice in pieces that are scheduled to play a little later (G.playAt / GL.playAt / GV.playAt).
+// So each piece is measured the moment it ARRIVES, and the mouth shapes are stored with the exact clock time that
+// piece will play. The face reads the shape for "now" — no voice delay, no AI model, very light for a phone.
+// Per 10 ms of sound: loudness (how open), hiss (s / sh / f / t: teeth, less jaw) and low sound (oo / oh / w: round lips).
+// The mouth opens and fully closes on every syllable, moves 45 ms BEFORE the sound (people's lips move first),
+// and the phone's speaker latency (ctx.outputLatency) is taken off so it matches what you hear.
+//   AIWorld.lipAhead()        -> { on, segments, lead }
+//   AIWorld.lipAhead(false)   -> turn off (old mouth),  AIWorld.lipAhead(true) -> on
+// ============================================================================
+const LIPA = { on: (() => { try { const v = localStorage.getItem('aiworld_lipahead'); if (v) return v === 'on'; } catch (e) {} return !!(window.AIWorld && window.AIWorld.phone); })(),   // phone: on by default; laptop: off (it has the model) unless AIWorld.lipAhead(true)
+               segs: [], peak: 0.12, lead: 0.045, lpY: 0 };
+function lipAheadPush(f, rate, at, speed) {          // f = Float32 samples of one voice piece, at = clock time it starts playing
+  if (!LIPA.on || !f || !f.length) return;
+  const sp = speed || 1, hop = Math.round(rate / 100), n = Math.floor(f.length / hop);
+  if (n < 1) return;
+  const lvl = new Float32Array(n), hiss = new Float32Array(n), low = new Float32Array(n);
+  const a = 1 - Math.exp(-2 * Math.PI * 600 / rate);   // low-pass at 600 Hz (round vowels keep their energy down here)
+  let y = LIPA.lpY, prev = 0;
+  for (let i = 0; i < n; i++) {
+    let e = 0, d = 0, le = 0;
+    for (let j = i * hop, end = j + hop; j < end; j++) {
+      const x = f[j]; e += x * x; const dx = x - prev; d += dx * dx; prev = x;
+      y += a * (x - y); le += y * y;
+    }
+    const rms = Math.sqrt(e / hop);
+    LIPA.peak = Math.max(0.05, Math.max(LIPA.peak * 0.9985, rms));            // her own loudness, so loud and soft lines both open well
+    lvl[i] = Math.min(1, Math.max(0, (rms - 0.008) / (0.62 * LIPA.peak)));
+    hiss[i] = e > 1e-7 ? Math.min(1, Math.max(0, (d / e - 0.35) / 1.2)) : 0;   // fast wiggle = s / sh / f / t
+    low[i] = e > 1e-7 ? Math.min(1, Math.max(0, (le / e - 0.72) / 0.22)) : 0;  // mostly low sound = oo / oh / w
+  }
+  LIPA.lpY = y;
+  LIPA.segs.push({ t0: at, step: hop / rate / sp, n, lvl, hiss, low });
+  const now = (VOICE.ctx && VOICE.ctx.currentTime) || 0;
+  while (LIPA.segs.length && LIPA.segs[0].t0 + LIPA.segs[0].n * LIPA.segs[0].step < now - 1) LIPA.segs.shift();
+  if (LIPA.segs.length > 600) LIPA.segs.splice(0, LIPA.segs.length - 600);
+}
+function lipAheadClear() { LIPA.segs = []; }
+function lipAheadSample(t, key) {                    // value at clock time t (0 when no voice is playing then)
+  for (const g of LIPA.segs) {
+    const end = g.t0 + g.n * g.step;
+    if (t >= g.t0 && t < end) { const fi = (t - g.t0) / g.step, i = Math.min(g.n - 1, Math.floor(fi)), j = Math.min(g.n - 1, i + 1), u = fi - i; return g[key][i] * (1 - u) + g[key][j] * u; }
+  }
+  return 0;
+}
+function lipAheadFace() {                            // her mouth for what you hear right now, or null when no stored voice covers now
+  if (!LIPA.on || !LIPA.segs.length || !VOICE.ctx) return null;
+  const ctx = VOICE.ctx, t = ctx.currentTime - (ctx.outputLatency || 0) + LIPA.lead;
+  const last = LIPA.segs[LIPA.segs.length - 1];
+  if (t < LIPA.segs[0].t0 - 0.05 || t > last.t0 + last.n * last.step + 0.25) return null;
+  // soft average over 60 ms around t (the future is known, so this smooths without any lag)
+  let L = 0, H = 0, R = 0, W = 0;
+  for (const [dt, w] of [[-0.03, 1], [-0.015, 2], [0, 3], [0.015, 2], [0.03, 1]]) {
+    L += w * lipAheadSample(t + dt, 'lvl'); H += w * lipAheadSample(t + dt, 'hiss'); R += w * lipAheadSample(t + dt, 'low'); W += w;
+  }
+  L /= W; H /= W; R /= W;
+  const o = smooth01(clamp01((L - 0.1) / 0.55));     // 0 = lips together (between syllables), 1 = wide open
+  const hiss = H * clamp01(L * 3), round = R * (1 - H);
+  return { level: L, low: round, high: hiss, shapes: {
+    jawOpen: 0.62 * o * (1 - 0.7 * hiss) * (1 - 0.3 * round),
+    mouthFunnel: 0.22 * o + 0.45 * o * round,           // round lips: a cartoon mouth, never a flat slit
+    mouthPucker: 0.35 * o * round,
+    mouthLowerDown: 0.2 * o * (1 - round),
+    mouthUpperUp: 0.12 * o * (1 - round),
+    mouthStretchLeft: 0.2 * hiss, mouthStretchRight: 0.2 * hiss,   // "s / ee": lips pulled a little wide, teeth show
+  } };
+}
+function lipAheadApi(on) {
+  if (on === undefined) return { on: LIPA.on, segments: LIPA.segs.length, lead: LIPA.lead, peak: +LIPA.peak.toFixed(3) };
+  LIPA.on = !!on; try { localStorage.setItem('aiworld_lipahead', LIPA.on ? 'on' : 'off'); } catch (e) {}
+  if (!LIPA.on) lipAheadClear(); return LIPA.on;
+}
 function lipsyncApi(on) {
   if (on === undefined) { const n = LIP.node, s = n && n.stats;
     return { on: LIP.on, ready: !!n, failed: LIP.failed, model: n && n.model, voiceDelay: 0,
@@ -619,6 +692,7 @@ async function speak(audio) {             // audio: a URL, a Blob (e.g. from Ele
   });
 }
 function stopSpeaking() {
+  lipAheadClear();   // LIP_AHEAD_V1
   if (VOICE.src) { const s = VOICE.src; VOICE.src = null; try { s.stop(); } catch (e) {} if (VOICE.resolve) VOICE.resolve(); }
   FX.talking = false;
 }
@@ -837,7 +911,8 @@ function faceTick(t, dt) {
   add('eyeSquintRight', 0.04 * (1 + wobble(t, 0.37, 0.33)));
 
   // 3. talking
-  const v = readVoice();
+  const la = lipAheadFace();                     // LIP_AHEAD_V1: mouth from the stored voice timeline (exact timing)
+  const v = la ? { level: la.level, low: la.low, high: la.high } : readVoice();
   const k1 = 1 - Math.exp(-dt * (v.level > FX.level ? 16 : 8));    // FACE_TALK_V2: softer follow, so the mouth does not chop on every tiny loudness spike
   FX.level += (v.level - FX.level) * k1;
   FX.low += (v.low - FX.low) * k1; FX.high += (v.high - FX.high) * k1;
@@ -852,13 +927,14 @@ function faceTick(t, dt) {
   if (wasW < 0.15 && FX.talkW >= 0.15 && Math.random() < 0.7) { FX.glance = 1; FX.glanceY = (Math.random() < 0.5 ? -1 : 1) * (0.08 + 0.06 * Math.random()); }   // starting a thought: glance aside, then back to you
   FX.glance = Math.max(0, FX.glance - dt * 1.4);
   const talkMouth = L > 0.01 || FX.talkW > 0.05;
-  let lipF = talkMouth ? lipsyncFace() : null;   // LIPSYNC_V1: real mouth shapes from the model
+  let lipF = talkMouth && !la ? lipsyncFace() : null;   // LIPSYNC_V1: real mouth shapes from the model (laptop; not needed when LIP_AHEAD has the voice)
   if (lipF) {   // safety: loud voice but the model's mouth stays shut for 0.8 s = it is not hearing her; use the old mouth for this turn
     const open = Math.max(lipF.jawOpen, lipF.mouthFunnel, lipF.mouthPucker, lipF.mouthLowerDown);
     LIP.deaf = (L > 0.12 && open < 0.03) ? (LIP.deaf || 0) + dt : (open > 0.05 ? 0 : (LIP.deaf || 0));
     if (LIP.deaf > 0.8) { if (!LIP.warned) { LIP.warned = true; console.warn('lipsync: the model hears no voice, old mouth used'); } lipF = null; }
   }
-  if (lipF) { for (const k in lipF) add(k, lipF[k]); }
+  if (la) { for (const k in la.shapes) add(k, la.shapes[k]); }
+  else if (lipF) { for (const k in lipF) add(k, lipF[k]); }
   else if (talkMouth) {
     // FACE_TALK_V2 (cartoon talk): a soft round opening, never a thin "cut" slit.
     // removed: mouthClose (made a thin slit with jagged teeth) and mouthStretch (showed clenched teeth)
@@ -906,7 +982,7 @@ function faceTick(t, dt) {
     const fast = k === 'eyeBlinkLeft' || k === 'eyeBlinkRight' || FX.action;
     const mouth = talkMouth && /^(jaw|mouth)/.test(k);
     const c = FX.cur[k] || 0;
-    const rate = mouth ? (lipF ? 30 : (target > c ? 20 : 13)) : (clip && clip.used.has(k) ? 20 : 7);   // mouth: quick but smooth (no puppet snapping); a face clip moves quickly
+    const rate = mouth ? (la ? 38 : lipF ? 30 : (target > c ? 20 : 13)) : (clip && clip.used.has(k) ? 20 : 7);   // mouth: quick but smooth (no puppet snapping); a face clip moves quickly
     FX.cur[k] = fast ? target : c + (target - c) * (1 - Math.exp(-dt * rate));
     setMorph(k, FX.cur[k]);
   }
@@ -1783,6 +1859,7 @@ function mocapTick(t, dt) {
 // ============================================================================
 window.AIWorld = {
   lipsync: lipsyncApi,   // LIPSYNC_V1
+  lipAhead: Object.assign(lipAheadApi, { push: lipAheadPush, clear: lipAheadClear }),   // LIP_AHEAD_V1 (phone_brain.js feeds it too)
   phone: !!(window.AIWorld && window.AIWorld.phone),   // PHONE_FLAG_V1: phone_brain.js sets this before the page; keep it
   ready: false,
   idle: true,                 // set false to stop the built-in breathing/blink
@@ -1951,7 +2028,7 @@ const GTTS = (function () {
     const buf = ctx.createBuffer(1, f.length, 24000); buf.copyToChannel(f, 0);
     const src = ctx.createBufferSource(); src.buffer = buf; src.connect(VOICE.inp);   // same path as her Piper voice: mouth + echo loop follow it
     const sp = (window.AIWorld && window.AIWorld.voiceSpeed) || 1; src.playbackRate.value = sp;
-    G.playAt = Math.max(ctx.currentTime + 0.03, G.playAt); src.start(G.playAt); G.playAt += buf.duration / sp;
+    G.playAt = Math.max(ctx.currentTime + 0.03, G.playAt); lipAheadPush(f, 24000, G.playAt, sp); src.start(G.playAt); G.playAt += buf.duration / sp;   // LIP_AHEAD_V1
     G.srcs.push(src); VOICE.src = src; FX.talking = true;
     src.onended = () => { G.srcs = G.srcs.filter(x => x !== src); if (VOICE.src === src) VOICE.src = G.srcs[G.srcs.length - 1] || null; };
     job.started = true;
@@ -1975,7 +2052,7 @@ const GTTS = (function () {
     say(text) { return new Promise((ok, bad) => { G.queue.push({ text: String(text), gen: G.gen, started: false, ok, bad }); next(); }); },
     stop() { G.gen++; const q = G.queue; G.queue = []; q.forEach(j => j.ok());
       if (G.cur) { const c = G.cur; G.cur = null; clearTimeout(c.timer); c.ok(); try { G.ws && G.ws.close(); } catch (e) {} }   // a half-read line must not leak into the next one
-      G.srcs.forEach(x => { try { x.stop(); } catch (e) {} }); G.srcs = []; G.playAt = 0; },
+      G.srcs.forEach(x => { try { x.stop(); } catch (e) {} }); G.srcs = []; G.playAt = 0; lipAheadClear(); },
   };
 })();
 window.AIWorld.geminiVoice = GTTS;
@@ -4721,7 +4798,7 @@ window.addEventListener('resize', () => {
     const ab = ctx.createBuffer(1, f.length, rate); ab.copyToChannel(f, 0);
     const s = ctx.createBufferSource(); s.buffer = ab; s.connect(VOICE.inp);
     const sp = (window.AIWorld && window.AIWorld.voiceSpeed) || 1; s.playbackRate.value = sp;
-    const at = Math.max(ctx.currentTime + 0.03, GL.playAt); s.start(at); GL.playAt = at + ab.duration / sp;
+    const at = Math.max(ctx.currentTime + 0.03, GL.playAt); lipAheadPush(f, rate, at, sp); s.start(at); GL.playAt = at + ab.duration / sp;   // LIP_AHEAD_V1
     GL.nodes.push(s); VOICE.src = s; FX.talking = true; GL.lastAudioAt = performance.now();
     s.onended = () => {
       GL.nodes = GL.nodes.filter(n => n !== s);
@@ -4736,7 +4813,7 @@ window.addEventListener('resize', () => {
     const list = GL.nodes; GL.nodes = [];
     for (const s of list) { try { s.onended = null; s.stop(); } catch (e) {} }
     if (list.includes(VOICE.src)) VOICE.src = null;
-    FX.talking = false; GL.playAt = 0;
+    FX.talking = false; GL.playAt = 0; lipAheadClear();
   }
 
   // ---- tools she can call while she talks
