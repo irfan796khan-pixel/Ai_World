@@ -256,12 +256,12 @@ if (CREATOR) {
     living: { x: -6.4, z: 2.2, name: 'Living room' },
     sofa: { x: -6.38, z: -0.25, name: 'Sofa', face: -Math.PI / 2 },     // sits facing the TV; the seat is behind her (+x)
     window: { x: -5.9, z: -2.9, name: 'Window', face: Math.PI },
-    plant: { x: -8.35, z: 2.45, name: 'Indoor Plant', face: -Math.PI / 2 },
+    plant: { x: -8.2, z: 2.5, name: 'Indoor Plant', face: -Math.PI / 2 },   // WALK_FIX_V1: spots sit in free cells
     front: { x: -6.2, z: 2.9, name: 'Right in Front of You' },
-    tv: { x: -8.25, z: -0.3, name: 'TV', face: -Math.PI / 2 },
-    ball: { x: -7.0, z: 0.9, name: 'Ball' },
-    table: { x: -8.25, z: -0.3, name: 'Coffee Table', face: Math.PI / 2 },
-    lamp: { x: -4.35, z: 2.35, name: 'Floor Lamp', face: Math.atan2(-0.3, -0.5) },
+    tv: { x: -8.4, z: -0.3, name: 'TV', face: -Math.PI / 2 },
+    ball: { x: -7.5, z: 1.0, name: 'Ball' },
+    table: { x: -8.4, z: -0.3, name: 'Coffee Table', face: Math.PI / 2 },
+    lamp: { x: -4.35, z: 2.6, name: 'Floor Lamp', face: Math.atan2(-0.3, -0.75) },
     podcast: { x: -1.05, z: -0.1, name: 'Podcast table', face: Math.PI / 2 },
     studio: { x: 0, z: 1.0, name: 'Podcast studio' },
     desk: { x: -2.0, z: -1.75, name: 'Laptop desk', face: Math.PI },
@@ -375,7 +375,7 @@ function physicsTick(dt) {
 const girl = new THREE.Group();          // move/rotate this group to move her
 girl.rotation.order = 'YXZ';             // turn (y) first, then lean (x) in her own frame
 scene.add(girl);
-if (CREATOR) girl.position.set(-6.4, 0, 1.9);   // CREATOR_HOME_V1: she starts in the living room
+if (CREATOR) girl.position.set(-6.4, 0, 2.2);   // CREATOR_HOME_V1: she starts in the living room (WALK_FIX_V1: in a free cell)
 const bones = {};                        // bones by name; three.js drops dots: 'upper_arm.L' is bones['upper_armL']
 const morphMeshes = [];                  // meshes with face shapes (jawOpen, eyeBlinkLeft, ...)
 const rest = {};                         // rest rotation of each bone
@@ -1152,8 +1152,25 @@ function findPath(from, to) {
   const N = Math.round(2 * HALF / GRID) + 1;
   const toCell = (x, z) => [Math.round((x + HALF) / GRID), Math.round((z + HALF) / GRID)];
   const toPos = (i, j) => [i * GRID - HALF, j * GRID - HALF];
-  const [sx, sz] = toCell(from.x, from.z);
+  let [sx, sz] = toCell(from.x, from.z);
   let [gx, gz] = toCell(to.x, to.z);
+  // WALK_FIX_V1 (Imran, 4 Dec: "she's walking into stuff"): if she STARTS inside a body margin (after a kick, a sit,
+  // or a spot close to furniture), the search used to find no way out and she walked in a straight line through
+  // furniture and walls. Now she first steps to the nearest free cell, then walks around things from there.
+  const lead = [];
+  if (cellBlocked(...toPos(sx, sz))) {
+    let best = null;
+    for (let r = 1; r < 12 && !best; r++) {
+      for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) {
+        if (Math.abs(di) !== r && Math.abs(dj) !== r) continue;
+        const i = sx + di, j = sz + dj, [px, pz] = toPos(i, j);
+        if (i < 0 || j < 0 || i >= N || j >= N || cellBlocked(px, pz)) continue;
+        const d = Math.hypot(px - from.x, pz - from.z);
+        if (!best || d < best.d) best = { i, j, d };
+      }
+    }
+    if (best) { const [bx, bz] = toPos(best.i, best.j); lead.push(new THREE.Vector3(bx, 0, bz)); sx = best.i; sz = best.j; }
+  }
   // If the target sits inside the body margin (e.g. "sofa" is in front of the sofa),
   // aim for the nearest free cell instead, then finish at the exact target.
   if (cellBlocked(...toPos(gx, gz))) {
@@ -1185,14 +1202,14 @@ function findPath(from, to) {
       prev[n] = cur; queue.push(n);
     }
   }
-  if (prev[goal] === -2) return [to.clone()];
+  if (prev[goal] === -2) { console.warn('walk: no way found, walking straight'); return lead.concat([to.clone()]); }
   const pts = [];
   for (let c = goal; c !== idx(sx, sz) && c !== -1; c = prev[c]) {
     const [px, pz] = toPos(Math.floor(c / N), c % N);
     pts.unshift(new THREE.Vector3(px, 0, pz));
   }
   if (pts.length) pts[pts.length - 1] = to.clone();
-  return pts.length ? pts : [to.clone()];
+  return lead.concat(pts.length ? pts : [to.clone()]);
 }
 // ROOM_STATE_V1: what is really on, so she can tell the truth about it
 const ROOMSTATE = { lamp: false, tv: false, tvText: '' };
@@ -3683,7 +3700,7 @@ window.AIWorld.afterRender.push(shakeAfter);
 ROOM_SPOTS.shelf = NEWROOM ? { x: -2.1, z: 2.58, name: 'Memory Shelf', face: -Math.PI / 2 } : { x: -5.75, z: 3.0, name: 'Memory Shelf', face: -Math.PI / 2 };
 POINT_AT.shelf = NEWROOM ? { x: -2.91, y: 1.3, z: 2.58 } : { x: -6.7, y: 1.3, z: 3.0 };
 if (NEWROOM) { /* BACK_WINDOW_V1: the bookshelf is removed (no obstacle); its pictures still open on the TV */ }
-if (CREATOR) { ROOM_SPOTS.shelf = { x: -4.2, z: -2.6, name: 'Memory Shelf', face: Math.PI }; POINT_AT.shelf = { x: -4.2, y: 1.3, z: -3.45 }; }   // CREATOR_HOME_V1: the tall shelf right of the living room window
+if (CREATOR) { ROOM_SPOTS.shelf = { x: -4.2, z: -2.75, name: 'Memory Shelf', face: Math.PI }; POINT_AT.shelf = { x: -4.2, y: 1.3, z: -3.45 }; }   // CREATOR_HOME_V1: the tall shelf right of the living room window
 else { OBSTACLES.push({ x0: -7.0, x1: -6.35, z0: 2.05, z1: 3.95 });   // bookshelf
   OBSTACLES.push({ x0: 3.75, x1: 4.75, z0: 0.35, z1: 1.35 }); }    // bean bag
 
