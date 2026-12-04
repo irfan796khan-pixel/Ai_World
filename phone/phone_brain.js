@@ -307,13 +307,15 @@
     if (path === '/sculpt') {                                  // PHONE_SCULPT_V1: same rules as Brain.py make_sculpture, saved on the phone
       await promptsReady; const what = String(body.what || '').trim().slice(0, 160);
       if (!what) return J({ error: 'nothing to sculpt' }, 400);
-      const saved = savedLookup('aiworld_sculpt_', what); if (saved && saved.parts) return J(Object.assign({ by: 'saved sculpture' }, saved));
-      const tries = [], user = 'Build: ' + what;
-      if (s.gemini_api_key) tries.push(['gemini-3.5-flash', () => gemini('gemini-3.5-flash', P.sculpt, user, true, 6000)], ['gemini-3.5-flash-lite', () => gemini('gemini-3.5-flash-lite', P.sculpt, user, true, 5000)]);
-      if (s.groq_api_key) tries.push(['groq', () => groq(P.sculpt, user, true, 5000)]);
+      const forma = body.kind === 'forma' && !!P.sculpt_forma;   // FORMA_SCULPT_V1: a Forma recipe, or the old simple shapes
+      const SYS = forma ? P.sculpt_forma : P.sculpt, KEY = forma ? 'aiworld_sculptf_' : 'aiworld_sculpt_', clean = forma ? cleanForma : cleanSculpture;
+      const saved = savedLookup(KEY, what); if (saved && (forma ? saved.forma : saved.parts)) return J(Object.assign({ by: 'saved sculpture' }, saved));
+      const tries = [], user = 'Build: ' + what, room = forma ? 9000 : 6000;
+      if (s.gemini_api_key) tries.push(['gemini-3.5-flash', () => gemini('gemini-3.5-flash', SYS, user, true, room)], ['gemini-3.5-flash-lite', () => gemini('gemini-3.5-flash-lite', SYS, user, true, room - 1000)]);
+      if (s.groq_api_key) tries.push(['groq', () => groq(SYS, user, true, room - 1000)]);
       const why = [];
       for (const [who, f] of tries) {
-        try { const sc = cleanSculpture(await f()); saveLookup('aiworld_sculpt_', what, sc); return J(Object.assign({ by: who }, sc)); }
+        try { const sc = clean(await f()); saveLookup(KEY, what, sc); return J(Object.assign({ by: who }, sc)); }
         catch (e) { why.push(who + ': ' + e.message); }
       }
       say('sculpt failed: ' + why.join(' | '));
@@ -375,6 +377,15 @@
     }
     if (parts.length < 2) throw new Error('sculpture too empty');
     return { name: String(d.name || '').slice(0, 60), desc: String(d.desc || '').slice(0, 300), parts };
+  }
+  function cleanForma(text) {                               // FORMA_SCULPT_V1: same as Brain.py clean_forma (the page checks the recipe itself)
+    text = String(text || '').replace(/<think>[\s\S]*?<\/think>/g, '');
+    const d = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+    const code = String(d.forma || '').trim().replace(/^```[a-zA-Z]*\s*|\s*```$/g, '').trim();
+    if (!code || code.length > 6000) throw new Error('no usable Forma recipe');
+    if (/\b(load|export|units)\s*\(/.test(code)) throw new Error('recipe uses something not allowed');
+    if (!/^\s*[A-Za-z]\w*\s*=/m.test(code)) throw new Error('recipe has no parts');
+    return { name: String(d.name || '').slice(0, 60), desc: String(d.desc || '').slice(0, 300), forma: code, kind: 'forma' };
   }
   function cleanSvg(text) {                                  // same as Brain.py clean_svg: only plain drawing shapes, nothing that can run
     text = String(text || '').replace(/<think>[\s\S]*?<\/think>/g, '');

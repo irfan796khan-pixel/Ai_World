@@ -31,6 +31,18 @@ Type `new chat` to clear the brain's memory of the chat (`reset` alone cleans up
 `Girl_Room.html?proposal` starts the class presentation script by itself.
 Opening the html file directly (file:///) does not work: the browser blocks loading `Girl_character_mixamo.glb` and her voice.
 
+## Creator home, Forma sculptures, film camera (4 Dec) — CREATOR_HOME_V1, FORMA_SCULPT_V1, CINEMA_CC_V1
+- **Creator home** (default room): `room/creator/home.glb` (1.1 MB, made with Forma) + `room/creator/textures/` + `room/creator/creator_shading.js`.
+  Three rooms side by side, open front, no roof: **living room** (75" TV, L-sofa, coffee table, arc lamp, memory shelf, 3 funny frames),
+  **podcast studio** (table, 2 chairs, 2 mics, "AI WORLD" neon, her laptop desk), **maker room** (3D printer on a workbench, tools,
+  round print stage, easel). Doorways connect them; she walks through them. More > Room switches to "Living room (Nov)" or "Old room";
+  `Girl_Room.html?room=interior` opens the November room once. New walk targets: podcast, desk, printer, printstage, easel, studio, maker, living.
+- **Forma sculptures**: the brain writes a short Forma recipe (`/sculpt` with `kind: "forma"`); the page builds it in a worker with
+  Forma (`forma/`, a Rust engine in WebAssembly, sandboxed: no files, no network). If the recipe fails, the old simple-shapes way is used.
+  Small prints land on the workbench next to the 3D printer, life-size prints on the print stage. Forma is GPL-3.0-or-later (`forma/LICENSE`).
+- **Film camera**: Cinema mode moves with camera-controls (`vendor/camera-controls.module.js`, MIT): shots glide (dolly), hard cuts
+  still jump, walls stop the camera. Your own drag/pinch camera is unchanged.
+
 ## Cozy room, memory shelf and TV lessons (section 7 of Girl_Room.html)
 - **Cozy room:** fairy lights that twinkle, pillows, a teddy bear and a bunny, a bean bag, a pink rug and an "AI World" neon sign. Say `cozy mode off` / `make the room cozy`, or `AIWorld.cozy(false)`.
 - **Memory shelf:** a bookshelf on the left wall. Every book is one of YOUR files in the folder `memory_books/` (pictures: jpg png gif webp bmp, notes: txt md). Put files there from your computer, press **Add to shelf** (works from a phone browser too), or drag a file onto the room. `memory_books/` is in `.gitignore`, so your files never go to GitHub.

@@ -33,6 +33,12 @@ for f in ["phone/phone_brain.js", "phone/phone_ui.js", "phone/prompts.json", "Gi
     src = os.path.join(ROOT, f)
     if os.path.exists(src):
         shutil.copy(src, os.path.join(WWW, os.path.basename(f)))
+# CREATOR_HOME_V1 + FORMA_SCULPT_V1 + CINEMA_CC_V1: the creator home, the Forma engine and camera-controls keep their folders
+# (the page loads them from room/creator/, forma/ and vendor/).
+for d in ["room/creator", "forma", "vendor"]:
+    src = os.path.join(ROOT, d)
+    if os.path.isdir(src):
+        shutil.copytree(src, os.path.join(WWW, d))
 # PHONE_MIXAMO_V1: her motions (index.json + one file per clip) must be copied into the app or they never load on the phone
 # PHONE_PURE_V1 (Imran 1 Dec: "very less motion on the phone"): was 12 clips; replaced 3 Dec by PHONE_ALL_MOTIONS_V1 below.
 # MESHY_MOTIONS_V1 (3 Dec): the Mixamo clips are gone.
