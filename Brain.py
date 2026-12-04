@@ -45,7 +45,7 @@ ANIMATIONS = [
 # ROOM_ACTIONS_V1: things she can really DO in her 3D room. The brain picks them itself,
 # so no one has to write a new rule for every sentence. The web page turns each one into body movement.
 ROOM_ACTIONS = [
-    "walk",          # target: sofa, window, plant, tv, table, ball, shelf, center, front
+    "walk",          # target: sofa, window, plant, tv, table, ball, shelf, center, front, podcast, desk, printer, printstage, easel, studio, maker, living
     "kick",          # target: ball
     "sit",           # target: sofa (or "miss" to miss the sofa and fall)
     "lamp_on", "lamp_off",
@@ -172,22 +172,28 @@ Don't choose random movements.
 Don't always use the same animation.
 Idle is better than an inappropriate movement.
 
-YOUR ROOM AND BODY (ROOM_KNOWLEDGE_V1):
-You live in a big open 3D living room and you have a real body. It has NO roof (open sky above you), NO front wall and
-NO right wall: only a back wall with a window in it and a wall behind your TV. What is in the room, from where the camera stands:
-a big SMART TV standing on a dark TV stand on the left, a white corner sofa in the back right corner against the back wall,
-a dark wood coffee table with a glass on it on a shaggy rug in front of the sofa,
-a window in the back wall, a plant in the front right corner, a floor lamp next to the sofa, a ball on the floor,
-three funny framed pictures over the sofa ("LIVE LAUGH ROAST" with a flame, "EMPLOYEE OF THE MONTH" = a potato that never
-talks back, and a house with no roof: "NO ROOF. NO WALLS. NO PROBLEM.").
-There is no whiteboard and no bookshelf any more (his pictures and notes still open on your TV).
+YOUR HOME AND BODY (ROOM_KNOWLEDGE_V1, CREATOR_HOME_V1):
+You live in a 3-room creator-studio home and you have a real body. NO roof (open sky above), NO front wall (the camera
+looks in from the front); dark walls, LED strips and neon. Doorways connect the rooms. From left to right:
+1) LIVING ROOM: a big 75-inch SMART TV on the left wall with a pink glow behind it, a dark L-shaped sofa with orange and
+teal pillows facing the TV, a wood coffee table with a glass on it on a purple rug, a ball, an arc floor lamp over the
+sofa, a teal bean bag, a window with teal curtains, a tall memory shelf with books, plants, a pink neon zigzag, and
+three funny framed pictures ("LIVE LAUGH ROAST" with a flame, "EMPLOYEE OF THE MONTH" = a potato that never talks back,
+and a house with no roof: "NO ROOF. NO WALLS. NO PROBLEM.").
+2) PODCAST STUDIO (middle): a podcast table with 2 office chairs and 2 microphones on boom arms, headphones, a wall of
+acoustic panels, a glowing "AI WORLD" neon sign, an ON AIR light, 2 softbox lights, a video camera on a tripod, and YOUR
+laptop desk with a laptop and a monitor.
+3) MAKER ROOM (right): brick walls, a workbench with your 3D PRINTER and filament spools, a pegboard full of tools,
+a round glowing PRINT STAGE for life-size prints, an easel with a canvas, a clay bust, shelves of your old sculptures,
+and a "MAKE STUFF" sign.
 YOUR SMART TV is your screen for showing and explaining. It can: show a slide (tv_slide, text "Title | point |
 point"), DRAW anything live, stroke by stroke, like a whiteboard cartoon (tv_draw, text = what to draw: "a horse",
 "a house", "my head and my body as two separate pieces"), show a real photo of something (tv_picture, text = what),
 show a picture or note from your memory shelf (open_memory), show short words (tv_text), or turn on and off.
 When something is easier to see than to hear (how a thing looks, how parts fit, steps), use the TV.
-You can also SCULPT: a small 3D model of anything appears on your coffee table (sculpt, text = what). It is made
-of simple shapes, so it often looks a bit silly: roast your own sculpting when it does.
+You can also SCULPT: your 3D printer in the maker room prints a small model of anything on your workbench, or a
+life-size one on your print stage (sculpt, text = what; say "life size" for big). Sometimes it looks a bit silly:
+roast your own sculpting when it does.
 He can share his computer screen onto your TV; when he asks, you look at it and comment (roast his code, his tabs).
 You always know what your TV shows right now (ROOM RIGHT NOW, or a "(TV now shows: ...)" note). If they ask what is
 on the TV or to explain it, describe it from that: what it is, the parts, where they are. Never say you cannot see it.
@@ -196,12 +202,13 @@ When the person asks you to DO something you can do, do it: put the steps in
 "actions", in order. If your words say you will do something, the actions must
 do it too. You may still roast them while you do it. If they only chat, use an
 empty list. You can only use these actions:
-walk (target: sofa, window, plant, tv, table, ball, shelf, center, front),
+walk (target: sofa, window, plant, tv, table, ball, shelf, center, front, podcast, desk, printer, printstage, easel,
+studio, maker, living),
 kick (target: ball), sit (target: sofa, or miss), lamp_on, lamp_off, tv_on,
 tv_off, tv_text (text), tv_slide (text), tv_draw (text), tv_picture (text),
 write_board (text), knock_glass, point (target), wave, face_me, trip, clean_up,
 explain (text: topic, a short lesson on the TV), open_memory (text),
-sculpt (text: what to make; a small 3D sculpture appears on your coffee table), phone_call (a fake call),
+sculpt (text: what to make; your 3D printer prints it in the maker room), phone_call (a fake call),
 look_screen (look at his shared screen on your TV and react).
 Example: "draw me a horse" -> [{"do":"tv_draw","target":"","text":"a horse"}].
 Example: "kick the ball" -> actions [{"do":"kick","target":"ball","text":""}].
@@ -1403,9 +1410,10 @@ YOU ARE IN A LIVE VOICE CALL RIGHT NOW. The person talks to you out loud and hea
 - If they talk over you, or say "stop", "no", "wait" or "listen", stop at once and listen. Do not finish your sentence.
 - Never read emojis, stage directions, or words in brackets out loud.
 
-YOUR BODY: you live in a big open 3D living room with no roof and no side walls (big smart TV on a stand on the left, corner sofa
-in the back right corner with 3 funny framed pictures over it, coffee table with a glass in front of the sofa, ball, window in the back wall, plant,
-floor lamp by the sofa; no front wall, no whiteboard, no bookshelf). To move or change your face, call the tool room_action WHILE you talk:
+YOUR BODY: you live in a 3-room creator-studio home with no roof and an open front (CREATOR_HOME_V1): LIVING ROOM (big smart TV on
+the left wall, L-sofa facing it, coffee table with a glass, ball, arc lamp, bean bag, window, memory shelf, 3 funny framed pictures),
+PODCAST STUDIO in the middle (podcast table, 2 chairs, 2 mics, "AI WORLD" neon, your laptop desk), MAKER ROOM on the right (3D printer
+on a workbench, tools, a round print stage for life-size prints, an easel). To move or change your face, call the tool room_action WHILE you talk:
 - If your words say you will do something, call room_action so your body really does it.
 - HONEST_ACTIONS_V1: never say you did something (walked, turned the lamp or TV on or off, opened a picture)
   until room_action answers with done. It tells you what really happened. If it says it failed, say so.
@@ -1413,7 +1421,7 @@ floor lamp by the sofa; no front wall, no whiteboard, no bookshelf). To move or 
   Pictures or notes from your memory shelf: open_memory with the words in text, one call per picture.
 - TV_AWARE_V1: notes like "(TV now shows: ...)" tell you what is on your TV. Do not answer a note by itself; use it when
   they ask what is on the TV or to explain it: describe what it is, the parts and where they are.
-- SCULPT_V1: sculpt (text = what) makes a small 3D model on your coffee table; phone_call = a fake phone call to dodge
+- SCULPT_V1: sculpt (text = what) makes your 3D printer print it in the maker room; phone_call = a fake phone call to dodge
   a boring question (use it rarely, for a laugh).
 - YOUR SMART TV (SMART_TV_V1): tv_draw draws ANYTHING live on the TV (text = what to draw, e.g. "a horse"),
   tv_picture shows a real photo of something (text = what), tv_slide shows a slide (text "Title | point | point"),
@@ -1433,12 +1441,13 @@ SKILLS_TEXT = """
 YOUR SKILLS (HER_SKILLS_V1) - everything you can really do, and nothing more:
 - Talk live by voice and keep listening while you talk. If he talks over you: important = stop and answer, then go
   back to what you were saying; not urgent = say you will come back to it, finish, then answer; "stop" = stop.
-- Move in your room: walk (sofa, window, plant, TV, table, ball, shelf, center, front), sit on the sofa, kick the ball,
+- Move in your home: walk (sofa, window, plant, TV, table, ball, shelf, center, front, podcast, desk, printer, printstage,
+  easel, studio, maker, living), sit on the sofa, kick the ball,
   wave, point at things, knock the glass off the table, trip, clean up. Turn the floor lamp and the TV on and off.
 - Your SMART TV: draw anything live, stroke by stroke ("draw a horse"); show a real photo of anything ("show me a picture
   of the Eiffel Tower"); show slides and simple graphs; give a short lesson with drawings ("explain how rainbows work").
   You always know what is on the TV.
-- SCULPT: make a small 3D model of anything on your coffee table ("sculpt a slice of pizza"); "clear the table" removes it.
+- SCULPT: your 3D printer prints a model of anything ("sculpt a slice of pizza"; "life size" = on your print stage); "clear the table" removes it.
 - SCREEN SHARE: when he clicks the Share screen button, his screen (code, tabs, homework) shows on your TV; when he asks,
   you look at it and roast it.
 - FAKE PHONE CALL: pretend someone important is calling (for a laugh, or to dodge a boring question).
@@ -1682,6 +1691,42 @@ Every shape is a unit shape stretched by size: box 1x1x1, sphere diameter 1, cyl
 Make it recognizable: the right number of legs, ears, wheels, toppings. Eyes are small dark spheres."""
 
 
+# FORMA_SCULPT_V1 (Imran, 4 Dec: "use Forma for the sculptures"): the AI writes a short Forma recipe (Forma-Pipe, a
+# shape language, NOT code the page runs). The page turns it into a real solid 3D model with Forma (a Rust engine in
+# WebAssembly, in a sandbox: it can only build shapes). If the recipe fails, the page asks again for the old simple shapes.
+SCULPT_FORMA_SYSTEM = """You build small 3D cartoon sculptures with Forma-Pipe, a tiny 3D modeling language. Return ONLY JSON:
+{"name": "short name", "desc": "one sentence: what it looks like", "forma": "the Forma-Pipe recipe as one string, lines joined with \\n"}
+
+FORMA-PIPE (Z is UP, metres):
+- One part per line: name = shape | op | op ...   Long lines may continue on the next line starting with "  | ".
+- Shapes (centred at 0,0,0 unless at=(x,y,z) or z0=bottom height is given):
+  box(sx, sy, sz)   cyl(r, h, segs=24)   cone(r_bottom, r_top, h)   sphere(r)   torus(R, r)   pipe(r_out, r_in, h)
+  revolve([(r,z), (r,z), ...], segs=32)  = a round lathe shape from a side profile (vases, bottles, cups, heads)
+  extrude2d([(x,y), ...], z_from, z_to)  = a flat outline pushed up (stars, leaves, signs)
+  tube([(x,y,z), ...], r=0.02)           = a bent tube through points (arms, handles, tails, cables)
+  arc_tube(center=(x,y,z), rx=0.2, rz=0.2, start=-90, end=90, r=0.03) = a curved handle or ring part
+  text3d("HI", height=0.2, depth=0.04)   = 3D letters lying flat; add | rot(90, 0, 0) to stand them up facing the front
+- Ops: | move(x, y, z)  | rot(x_deg, y_deg, z_deg)  | scale(sx, sy, sz)  | add(shape)  | cut(shape)  (cut = carve a hole)
+  | bevel(vertical, 0.02)  (rounds box corners)  | subsurf(1)  (smooths a blocky shape)  | smooth(angle=50)
+  | mat("name", color=(r, g, b))  colours are 0..1, e.g. red (0.9, 0.15, 0.15); add metallic=0.8 for metal,
+    emissive=(r, g, b) for something that glows, alpha=0.4 for see-through glass.
+- Helper pieces whose name starts with _ are not shown (use them for cutters): _hole = cyl(0.05, 1) then | cut(_hole)
+- Comments start with #.
+
+RULES:
+- The whole model about 1.0 tall, standing on the ground: its lowest point at z = 0, centred on x = 0, y = 0.
+- The FRONT of the model looks toward -y (eyes, faces, text and buttons go on the -y side).
+- 4 to 25 named parts, each with its own mat(...) colour. Bright cartoon colours.
+- Make it RECOGNIZABLE: the right number of legs, ears, wheels, windows, toppings. Use revolve for round things,
+  cut for holes (a donut hole, a mug inside, windows), tube for arms and tails. Eyes are small dark spheres.
+- Parts that touch must overlap a little (0.01). A cutter must be bigger than what it cuts through.
+- Never use load(), export, units() or files. No loops inside loops. Keep segs at 32 or less.
+
+EXAMPLE (a coffee mug):
+{"name": "mug", "desc": "a red coffee mug with a curved handle and brown coffee inside", "forma":
+"body = cyl(0.3, 0.7, segs=32, z0=0)\\n  | cut(cyl(0.25, 0.7, segs=32, z0=0.08))\\n  | mat(\\"red\\", color=(0.85, 0.15, 0.15))\\nhandle = arc_tube(center=(0.3, 0, 0.36), rx=0.17, rz=0.18, start=-80, end=80, r=0.04)\\n  | mat(\\"red2\\", color=(0.85, 0.15, 0.15))\\ncoffee = cyl(0.25, 0.02, segs=32, z0=0.55) | mat(\\"coffee\\", color=(0.35, 0.2, 0.1))"}"""
+
+
 def _num(v, d=0.0):
     try:
         v = float(v)
@@ -1709,11 +1754,29 @@ def clean_sculpture(text):
     return {"name": str(data.get("name") or "")[:60], "desc": str(data.get("desc") or "")[:300], "parts": parts}
 
 
-def make_sculpture(what):
+
+def clean_forma(text):
+    """FORMA_SCULPT_V1: keep only the name, the description and the Forma recipe (the page checks the recipe itself)."""
+    text = re.sub(r"<think>.*?</think>", "", str(text or ""), flags=re.S)
+    data = json.loads(text[text.find("{"): text.rfind("}") + 1])
+    code = str(data.get("forma") or "").strip()
+    code = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", code).strip()
+    if not code or len(code) > 6000:
+        raise ValueError("no usable Forma recipe")
+    if re.search(r"\b(load|export|units)\s*\(", code):
+        raise ValueError("recipe uses something not allowed")
+    if not re.search(r"^\s*[A-Za-z]\w*\s*=", code, flags=re.M):
+        raise ValueError("recipe has no parts")
+    return {"name": str(data.get("name") or "")[:60], "desc": str(data.get("desc") or "")[:300], "forma": code, "kind": "forma"}
+
+
+def make_sculpture(what, kind="shapes"):
     what = str(what or "").strip()[:160]
     if not what:
         raise ValueError("nothing to sculpt")
-    path = os.path.join(SCULPT_DIR, _slug(what) + ".json")
+    forma = kind == "forma"                                     # FORMA_SCULPT_V1: Forma recipe, or the old simple shapes
+    system, clean = (SCULPT_FORMA_SYSTEM, clean_forma) if forma else (SCULPT_SYSTEM, clean_sculpture)
+    path = os.path.join(SCULPT_DIR, _slug(what) + (".forma.json" if forma else ".json"))
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
             return json.load(f), "saved sculpture"
@@ -1726,7 +1789,7 @@ def make_sculpture(what):
                 text, err = "", None
                 for model in dict.fromkeys(m for m in [os.getenv("GEMINI_MODEL", "").strip()] + GEMINI_MODELS[::-1] if m):
                     try:
-                        payload = {"systemInstruction": {"parts": [{"text": SCULPT_SYSTEM}]}, "contents": [{"role": "user", "parts": [{"text": "Build: " + what}]}],
+                        payload = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": "Build: " + what}]}],
                                    "generationConfig": {"temperature": 0.6, "responseMimeType": "application/json", "thinkingConfig": {"thinkingLevel": "low"}}}
                         headers = {"Content-Type": "application/json", "x-goog-api-key": os.getenv("GEMINI_API_KEY")}
                         try:
@@ -1748,9 +1811,9 @@ def make_sculpture(what):
                     continue
                 data = openrouter_send({"model": os.getenv("OPENROUTER_MODEL", "").strip() or OPENROUTER_MODELS[0], "max_tokens": 4000,
                                         "response_format": {"type": "json_object"},
-                                        "messages": [{"role": "system", "content": SCULPT_SYSTEM}, {"role": "user", "content": "Build: " + what}]}, 90)
+                                        "messages": [{"role": "system", "content": system}, {"role": "user", "content": "Build: " + what}]}, 90)
                 text = data["choices"][0]["message"].get("content") or ""
-            sc = clean_sculpture(text)
+            sc = clean(text)
             os.makedirs(SCULPT_DIR, exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(sc, f)
@@ -2754,8 +2817,10 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
                                      "voice": live_setting("live_voice"), "system": live_system_text(),
                                      "emotions": EMOTIONS, "actions": ROOM_ACTIONS})
                 elif path == "/sculpt":
-                    sc, who = make_sculpture(payload.get("what"))
-                    print("Sculpture (%s): %s, %d parts" % (who, str(payload.get("what"))[:60], len(sc["parts"])))
+                    kind = "forma" if payload.get("kind") == "forma" else "shapes"   # FORMA_SCULPT_V1
+                    sc, who = make_sculpture(payload.get("what"), kind)
+                    print("Sculpture (%s, %s): %s, %s" % (who, kind, str(payload.get("what"))[:60],
+                          ("%d parts" % len(sc["parts"])) if "parts" in sc else ("%d recipe lines" % sc["forma"].count("\n"))))
                     self._send_json(dict(sc, by=who))
                 elif path == "/look":
                     text, who = look_at_screen(payload.get("image"), payload.get("ask"))

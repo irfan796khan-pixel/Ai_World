@@ -1,0 +1,107 @@
+{
+ "floor_wood": {
+  "color": "textures/floor_wood_color.jpg",
+  "normal": "textures/floor_wood_normal.jpg",
+  "rough": "textures/floor_wood_rough.jpg",
+  "size_m": 3.6,
+  "normal_scale": 1.0
+ },
+ "floor_concrete": {
+  "color": "textures/floor_concrete_color.jpg",
+  "normal": "textures/floor_concrete_normal.jpg",
+  "rough": "textures/floor_concrete_rough.jpg",
+  "size_m": 2.0,
+  "normal_scale": 1.0
+ },
+ "wall_dark": {
+  "color": "textures/wall_dark_color.jpg",
+  "normal": "textures/wall_dark_normal.jpg",
+  "rough": "textures/wall_dark_rough.jpg",
+  "size_m": 2.4,
+  "normal_scale": 1.0
+ },
+ "wall_navy": {
+  "color": "textures/wall_navy_color.jpg",
+  "normal": "textures/wall_navy_normal.jpg",
+  "rough": "textures/wall_navy_rough.jpg",
+  "size_m": 2.4,
+  "normal_scale": 1.0
+ },
+ "wall_brick": {
+  "color": "textures/wall_brick_color.jpg",
+  "normal": "textures/wall_brick_normal.jpg",
+  "rough": "textures/wall_brick_rough.jpg",
+  "size_m": 0.9,
+  "normal_scale": 1.0
+ },
+ "walnut": {
+  "color": "textures/walnut_color.jpg",
+  "normal": "textures/walnut_normal.jpg",
+  "rough": "textures/walnut_rough.jpg",
+  "size_m": 1.2,
+  "normal_scale": 1.0
+ },
+ "oak_light": {
+  "color": "textures/oak_light_color.jpg",
+  "normal": "textures/oak_light_normal.jpg",
+  "rough": "textures/oak_light_rough.jpg",
+  "size_m": 1.2,
+  "normal_scale": 1.0
+ },
+ "mdf_pegboard": {
+  "color": "textures/mdf_pegboard_color.jpg",
+  "normal": "textures/mdf_pegboard_normal.jpg",
+  "rough": "textures/mdf_pegboard_rough.jpg",
+  "size_m": 0.5,
+  "normal_scale": 1.0
+ },
+ "velvet_charcoal": {
+  "color": "textures/velvet_charcoal_color.jpg",
+  "normal": "textures/velvet_charcoal_normal.jpg",
+  "rough": "textures/velvet_charcoal_rough.jpg",
+  "size_m": 0.3,
+  "normal_scale": 1.0
+ },
+ "fabric_orange": {
+  "color": "textures/fabric_orange_color.jpg",
+  "normal": "textures/fabric_orange_normal.jpg",
+  "rough": "textures/fabric_orange_rough.jpg",
+  "size_m": 0.3,
+  "normal_scale": 1.0
+ },
+ "fabric_teal": {
+  "color": "textures/fabric_teal_color.jpg",
+  "normal": "textures/fabric_teal_normal.jpg",
+  "rough": "textures/fabric_teal_rough.jpg",
+  "size_m": 0.3,
+  "normal_scale": 1.0
+ },
+ "rug_purple": {
+  "color": "textures/rug_purple_color.jpg",
+  "normal": "textures/rug_purple_normal.jpg",
+  "rough": "textures/rug_purple_rough.jpg",
+  "size_m": 1.0,
+  "normal_scale": 1.0
+ },
+ "acoustic_foam": {
+  "color": "textures/acoustic_foam_color.jpg",
+  "normal": "textures/acoustic_foam_normal.jpg",
+  "rough": "textures/acoustic_foam_rough.jpg",
+  "size_m": 0.5,
+  "normal_scale": 1.0
+ },
+ "acoustic_purple": {
+  "color": "textures/acoustic_purple_color.jpg",
+  "normal": "textures/acoustic_purple_normal.jpg",
+  "rough": "textures/acoustic_purple_rough.jpg",
+  "size_m": 0.5,
+  "normal_scale": 1.0
+ },
+ "leather": {
+  "color": "textures/leather_color.jpg",
+  "normal": "textures/leather_normal.jpg",
+  "rough": "textures/leather_rough.jpg",
+  "size_m": 0.3,
+  "normal_scale": 1.0
+ }
+}
