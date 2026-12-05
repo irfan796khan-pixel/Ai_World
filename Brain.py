@@ -1966,6 +1966,77 @@ def judge_turn(heard, her="", show=False):
     raise ValueError("no judge: " + " | ".join(tried))
 
 
+
+# IDLE_LIFE_V1 (Imran 4 Dec: "her movement is always round and round, like it is recorded"):
+# when nobody talks to her for a while, a fast AI picks what she does next in her home, like a real person would.
+# The page sends the list of things she CAN do right now (only those), her mood, the time and what she did last.
+# The page keeps its own list as a backup, so she never stands still when no brain answers.
+IDLE_SYSTEM = """You are the free-time mind of an AI girl who lives alone in a 3-room home (living room, podcast studio with a desk and laptop, maker room with a 3D printer, a print stage and an easel).
+Nobody is talking to her right now. Pick what she does next, like a real person with her own moods and interests.
+Reply with ONLY one JSON object: {"do": "<one id from the list>", "say": "a short thing she says out loud, or empty", "text": "", "why": "a few words"}.
+Rules:
+- "do" MUST be one of the ids in the list. Never invent an id.
+- Do NOT pick anything she did in the last few turns (the list of recent ones is given). Mix the rooms: do not stay in one room.
+- Fit her state: low energy means calm things (sofa, window, drink); high energy and a good mood mean dance, workout, podcast.
+- Fit the time of day: late night means calm and sleepy, morning means fresh.
+- "say": at most 12 words, funny or real, in her voice (a little sassy). Empty half of the time: people do not narrate everything.
+- "text" only for ids that need it: tv (a show name, 2-5 words), board (a short note, max 8 words), draw (a simple thing to draw on the TV), sculpt (a small simple object to 3D print). Else empty."""
+
+
+def idle_choice(payload):
+    """Returns ({"do","say","text","why"}, who). Raises when no brain answered (the page then uses its own list)."""
+    ids = [str(c.get("id")) for c in (payload.get("choices") or []) if isinstance(c, dict) and c.get("id")]
+    if not ids:
+        raise ValueError("no choices")
+    lines = ["- %s: %s" % (str(c.get("id"))[:30], str(c.get("what", ""))[:120]) for c in payload["choices"] if isinstance(c, dict) and c.get("id")]
+    user = ("Things she can do now:\n%s\n\nHer state: mood %s/100, energy %s/100, boredom %s. Local time: %s.\nShe did recently (newest last): %s.\nRight now in the room: %s"
+            % ("\n".join(lines[:40]), payload.get("mood", "?"), payload.get("energy", "?"), payload.get("bored", "?"),
+               str(payload.get("time", "?"))[:20], ", ".join(str(x)[:30] for x in (payload.get("last") or [])[-6:]) or "nothing yet",
+               str(payload.get("now", "") or "nothing special")[:300]))
+    tried = []
+    for who in JUDGE_ORDER:
+        try:
+            if who == "gemini":
+                if not os.getenv("GEMINI_API_KEY"):
+                    continue
+                model = GEMINI_MODELS[0]
+                body = {"systemInstruction": {"parts": [{"text": IDLE_SYSTEM}]},
+                        "contents": [{"role": "user", "parts": [{"text": user}]}],
+                        "generationConfig": {"temperature": 1.0, "responseMimeType": "application/json",
+                                             "thinkingConfig": {"thinkingLevel": "minimal"}}}
+                headers = {"Content-Type": "application/json", "x-goog-api-key": os.getenv("GEMINI_API_KEY")}
+                try:
+                    data = send_json(GEMINI_URL % model, body, headers, 6)
+                except urllib.error.HTTPError as error:
+                    if error.code != 400:
+                        raise
+                    body["generationConfig"].pop("thinkingConfig", None)
+                    data = send_json(GEMINI_URL % model, body, headers, 6)
+                text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"] if not p.get("thought"))
+            elif who == "groq":
+                if not os.getenv("GROQ_API_KEY"):
+                    continue
+                model = groq_model()
+                data = groq_send({"model": model, "max_tokens": 200, "temperature": 1.0, "response_format": {"type": "json_object"},
+                                  "messages": [{"role": "system", "content": IDLE_SYSTEM}, {"role": "user", "content": user}]}, 6)
+                text = data["choices"][0]["message"].get("content") or ""
+            else:
+                if not os.getenv("OPENROUTER_API_KEY"):
+                    continue
+                model = os.getenv("OPENROUTER_MODEL", "").strip() or OPENROUTER_MODELS[0]
+                data = openrouter_send({"model": model, "max_tokens": 200, "temperature": 1.0, "response_format": {"type": "json_object"},
+                                        "messages": [{"role": "system", "content": IDLE_SYSTEM}, {"role": "user", "content": user}]}, 8)
+                text = data["choices"][0]["message"].get("content") or ""
+            text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+            j = json.loads(text[text.find("{"): text.rfind("}") + 1])
+            if j.get("do") in ids:
+                return {"do": j["do"], "say": str(j.get("say") or "")[:120], "text": str(j.get("text") or "")[:60],
+                        "why": str(j.get("why") or "")[:120]}, "%s (%s)" % (who, model)
+            tried.append("%s: not in the list (%s)" % (who, j.get("do")))
+        except Exception as error:
+            tried.append("%s: %s" % (who, error))
+    raise ValueError("no idle brain: " + " | ".join(tried))
+
 load_settings()
 
 
@@ -2724,7 +2795,7 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
     # a TV drawing, a hard question) made every other request wait, even the page's "are you there?" check every
     # 5 s, so the room showed "Brain: off" in the middle of talking. Chat requests that change her memory still go
     # one at a time (CHAT_LOCK), so her chat history and files never get mixed up.
-    PARALLEL = ("/judge", "/draw", "/think", "/present", "/present_stream", "/settings", "/sculpt", "/look")
+    PARALLEL = ("/judge", "/idle", "/draw", "/think", "/present", "/present_stream", "/settings", "/sculpt", "/look")
 
     def do_POST(self):
         if urlparse(self.path).path in self.PARALLEL:
@@ -2800,7 +2871,7 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
             save_settings(data)
             self._send_json(settings_view())
             return
-        if path in ("/live_token", "/live_log", "/think", "/judge", "/draw", "/sculpt", "/look"):    # GEMINI_LIVE_V1 + TURN_JUDGE_V1 + SMART_TV_V1 + SCULPT_V1
+        if path in ("/live_token", "/live_log", "/think", "/judge", "/idle", "/draw", "/sculpt", "/look"):    # GEMINI_LIVE_V1 + TURN_JUDGE_V1 + SMART_TV_V1 + SCULPT_V1
             try:
                 payload = self._read_json()
             except ValueError as error:
@@ -2834,6 +2905,10 @@ class BrainHTTPHandler(BaseHTTPRequestHandler):
                     verdict, who = judge_turn(payload.get("heard"), payload.get("her"), bool(payload.get("show")))
                     print("Turn judge (%s): %s -> %s (%s)" % (who, str(payload.get("heard"))[:60], verdict["do"], verdict["why"]))
                     self._send_json(dict(verdict, by=who))
+                elif path == "/idle":     # IDLE_LIFE_V1
+                    pickd, who = idle_choice(payload)
+                    print("Free time (%s): %s %s" % (who, pickd["do"], ("- " + pickd["say"]) if pickd["say"] else ""))
+                    self._send_json(dict(pickd, by=who))
                 elif path == "/live_log":
                     live_log(payload.get("user"), payload.get("her"))
                     self._send_json({"ok": True})

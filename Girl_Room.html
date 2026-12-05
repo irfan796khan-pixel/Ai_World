@@ -1289,6 +1289,15 @@ function startAction(a) {
   else if (a.lamp !== undefined) { setLamp(!!a.lamp); return finishAction(); }
   else if (a.tv !== undefined) { drawTV(!!a.tv, typeof a.tv === 'string' ? a.tv : ''); return finishAction(); }
   else if (a.board !== undefined) { writeBoard(a.board); return finishAction(); }
+  else if (a.motion !== undefined) {          // IDLE_LIFE_V1: {motion:"Jumping Jacks"} — a Meshy clip here (keep it the LAST step: the next step would stop it)
+    const all = MIXLIB.all.length ? MIXLIB.all : MIXLIB.list, q = String(a.motion).toLowerCase();
+    const c = all.find(x => x.name.toLowerCase() === q) || all.find(x => x.name.toLowerCase().includes(q));
+    if (c && MOCAP.ready) {
+      if (roomForMotion(c)) mixLoad(c, STATS.now);
+      else if (!a._moved) { const sp = openSpotNear(needR(c)); if (sp) act.queue.unshift({ walk: { x: sp.x, z: sp.z }, _sub: true }, { face: 'camera', _sub: true }, { motion: a.motion, _moved: true, _sub: true }); }
+    }
+    return finishAction();
+  }
   else if (a.wait === undefined) { console.warn('unknown action', a); return finishAction(); }
 }
 function finishAction() {
@@ -1815,7 +1824,7 @@ function mixTick(t, idleNow) {
   const c = MIXLIB.pick;
   if (!roomForMotion(c)) {                                      // too close to furniture: step to the nearest open spot first
     const sp = (!MIXLIB.stepT || t - MIXLIB.stepT > 25) && openSpotNear(needR(c));
-    if (sp) { MIXLIB.stepT = t; window.AIWorld.act([{ walk: { x: sp.x, z: sp.z } }, { face: 'camera' }]); }
+    if (sp && !(typeof IL !== 'undefined' && IL.asking)) { MIXLIB.stepT = t; window.AIWorld.act([{ walk: { x: sp.x, z: sp.z } }, { face: 'camera' }]); }   // IDLE_LIFE_V1: not while her free-time mind is choosing
     if (!sp || ++MIXLIB.tries > 3) MIXLIB.pick = null;        // no open spot big enough: pick another clip next time
     MIXLIB.next = t + 4; return false;
   }
@@ -3639,6 +3648,98 @@ function sassHear(text) {
   else { window.AIWorld.act([{ rebel: d }]); STATS.annoy = clampS(STATS.annoy - 40); }
   return true;
 }
+// IDLE_LIFE_V1 (Imran 4 Dec: "her movement is round and round, like it is recorded" -> "Both"):
+// 1. Every 1-2 minutes an AI (Brain.py /idle or the phone brain) picks what she does next, from the list of things
+//    she can do right now, with her mood, energy, the time of day and what she did last.
+// 2. The rest of the time (and when no brain answers) she picks from the same list herself: a no-repeat bag that
+//    fits her energy and mood and never does the same thing or the same room twice in a row.
+// She uses the whole home: sofa, window, plant, TV, ball, podcast mics, laptop desk, 3D printer, easel, maker room.
+//   AIWorld.idleLife.do('dance') -> do one now (test)   AIWorld.idleLife.state() -> what she did, who picked it
+const IL = { last: [], log: [], askT: -1e9, failT: -1e9, asking: false, drawT: -1e9, sculptT: -1e9 };
+const ILW = { living: ['sofa', 'window', 'plant', 'tv', 'ball', 'drink', 'shelf', 'lamp', 'board', 'nap', 'hello', 'draw'], studio: ['podcast', 'desk', 'phone', 'workout'], maker: ['printer', 'easel', 'dance', 'sculpt'] };
+const ilRoom = (id) => Object.keys(ILW).find(k => ILW[k].includes(id)) || 'living';
+const ilPick = (a) => a[Math.floor(Math.random() * a.length)];
+const IDLE_ACTS = {
+  sofa:    { what: 'sit on the sofa and chill', dur: 24, fit: () => 1 + (STATS.energy < 50 ? 1.5 : 0), acts: () => [{ sit: 'sofa', time: 18 }], say: ['Sofa time. Do not disturb.', 'My legs need a break.'] },
+  window:  { what: 'look out of the living room window', dur: 14, fit: () => 1, acts: () => [{ walk: 'window' }, { face: 'window' }, { wait: 3 }, { motion: 'Long Breathe and Look Around' }], say: ['Still the same outside.', 'Nice light today.'] },
+  plant:   { what: 'check on her plant', dur: 12, fit: () => 0.8, acts: () => [{ walk: 'plant' }, { face: 'plant' }, { point: 'plant', time: 1.5 }, { motion: 'Female Bend Over Pick Up Inspect' }], say: ['You are growing, buddy.', 'Do not die on me.'] },
+  tv:      { what: 'watch a show on the TV (text = the show name)', dur: 26, fit: () => 1, acts: (t) => [{ walk: 'tv' }, { face: 'tv' }, { tv: t || ilPick(['Cartoons', 'Cat videos', 'Cooking show', 'News: nothing happened']) }, { sit: 'sofa', time: 14 }], say: ['Let us see what is on.', 'TV time.'] },
+  ball:    { what: 'kick the ball around', dur: 10, fit: () => STATS.energy > 40 ? 1.2 : 0, acts: () => [{ kick: true }, { wait: 1 }, { kick: true }], say: ['Goal! Probably.', 'Pele who?'] },
+  drink:   { what: 'grab a drink by the coffee table', dur: 10, fit: () => 0.8, acts: () => [{ walk: 'table' }, { face: 'table' }, { motion: 'Stand and Drink' }], say: ['Hydration check.', ''] },
+  shelf:   { what: 'look at her memory shelf', dur: 10, fit: () => 0.7, acts: () => [{ walk: 'shelf' }, { point: 'shelf', time: 1.5 }, { motion: 'Short Breathe and Look Around' }], say: ['Good memories.', ''] },
+  lamp:    { what: 'switch the lamp on or off', dur: 8, fit: () => 0.4, acts: () => [{ walk: 'lamp' }, { lamp: !ROOMSTATE.lamp }], say: ['Mood lighting.', ''] },
+  board:   { what: 'write a short note on the TV screen (text = the note)', dur: 8, fit: () => 0.5, acts: (t) => [{ walk: 'tv' }, { board: t || ilPick(['Note: buy more plants', 'Podcast idea: robots and cats', 'Day 47 in this house']) }], say: ['Writing that down.', ''] },
+  nap:     { what: 'take a short nap on the sofa', dur: 36, fit: () => STATS.energy < 35 ? 3 : 0, acts: () => [{ sit: 'sofa', time: 30 }], say: ['Power nap. Five minutes.', 'Just resting my eyes.'] },
+  hello:   { what: 'wave hello to the camera', dur: 5, fit: () => STATS.mood > 65 ? 0.6 : 0, acts: () => [{ face: 'camera' }, { wave: 1.5 }], say: ['Hi! Still here.', 'Oh, you are watching?'] },
+  podcast: { what: 'practice her podcast intro at the mics in the studio', dur: 14, fit: () => STATS.energy > 30 ? 1.3 : 0, acts: () => [{ walk: 'podcast' }, { face: 'camera' }, { motion: ilPick(['Talk Passionately', 'Talk with Hands Open', 'Talk with Left Hand Raised']) }], say: ['Welcome back to the show!', 'Hello, my three listeners.'] },
+  desk:    { what: 'work on her laptop at the studio desk', dur: 12, fit: () => 1, acts: () => [{ walk: 'desk' }, { face: 'desk' }, { point: 'desk', time: 1.2 }, { motion: ilPick(['Confused Scratch', 'Scheming Hand Rub']) }], say: ['Emails. So many emails.', 'Okay, focus.'] },
+  phone:   { what: 'chat with a friend on her phone', dur: 14, fit: () => 0.8, acts: () => [{ walk: 'studio' }, { motion: 'Phone Conversation' }], say: ['', 'Hey! Guess what.'] },
+  workout: { what: 'do a quick workout in the studio', dur: 14, fit: () => STATS.energy > 55 ? 1.1 : 0, acts: () => [{ walk: 'studio' }, { face: 'camera' }, { motion: ilPick(['Jumping Jacks', 'Air Squat', 'Bicep Curl']) }], say: ['Workout time. Ugh.', 'Strong girl mode.'] },
+  printer: { what: 'check her 3D printer in the maker room', dur: 12, fit: () => 0.9, acts: () => [{ walk: 'printer' }, { face: 'printer' }, { point: 'sculptspot', time: 1.5 }, { motion: 'Female Bend Over Pick Up Inspect' }], say: ['Printer, you okay?', ''] },
+  easel:   { what: 'look at her painting on the easel', dur: 12, fit: () => 0.9, acts: () => [{ walk: 'easel' }, { face: 'easel' }, { point: 'easel', time: 2 }, { motion: 'Mirror Viewing' }], say: ['Needs more blue.', 'Art takes time.'] },
+  dance:   { what: 'dance in the maker room', dur: 12, fit: () => STATS.energy > 45 && STATS.mood > 40 ? 1.2 : 0, acts: () => [{ walk: 'maker' }, { face: 'camera' }, { motion: ilPick(['Happy Sway Standing', 'Jazz Hands', 'Happy Jump Female']) }], say: ['Nobody is watching. Dance!', ''] },
+  draw:    { what: 'draw something on the TV (text = what to draw)', dur: 22, ai: true, fit: () => STATS.now - IL.drawT > 480 ? 1 : 0, acts: () => [{ walk: 'tv' }, { face: 'tv' }], run: (t) => { if (t && window.AIWorld.tv && window.AIWorld.tv.draw) { IL.drawT = STATS.now; window.AIWorld.tv.draw(t); } } },
+  sculpt:  { what: '3D print a small simple thing (text = what)', dur: 30, ai: true, fit: () => STATS.now - IL.sculptT > 720 ? 1 : 0, acts: () => [{ walk: 'printer' }, { face: 'printer' }, { point: 'sculptspot', time: 0.8 }], run: (t) => { if (t && window.AIWorld.sculpt) { IL.sculptT = STATS.now; window.AIWorld.sculpt(t); } } },
+};
+function ilChoices(forAI) {                                    // what she can do right now (no repeats, no same room twice in a row)
+  const recent = IL.last.slice(-4), lastRoom = IL.last.length ? ilRoom(IL.last[IL.last.length - 1]) : '';
+  let ids = Object.keys(IDLE_ACTS).filter(id => (forAI || !IDLE_ACTS[id].ai) && IDLE_ACTS[id].fit() > 0 && !recent.includes(id));
+  const other = ids.filter(id => ilRoom(id) !== lastRoom); if (other.length >= 3 && Math.random() < 0.7) ids = other;
+  return ids;
+}
+function ilRun(id, text, line, by) {
+  const A = IDLE_ACTS[id]; if (!A) return false;
+  IL.last.push(id); if (IL.last.length > 12) IL.last.shift();
+  IL.log.push({ t: Math.round(STATS.now), id, by, text: text || '', say: line || '' }); if (IL.log.length > 40) IL.log.shift();
+  const words = line !== undefined ? line : (Math.random() < 0.5 ? pick(A.say || ['']) : '');
+  if (words) say(words);
+  window.AIWorld.act(A.acts(text));
+  if (A.run) setTimeout(() => { if (!act.cur || act.cur.walk === undefined) A.run(text); else { const w = setInterval(() => { if (!act.queue.length && (!act.cur || act.cur.walk === undefined)) { clearInterval(w); A.run(text); } }, 400); setTimeout(() => clearInterval(w), 20000); } }, 300);
+  STATS.nextAuto = STATS.now + A.dur + 6 + Math.random() * 10;
+  console.log('free time:', id, '(' + by + ')' + (text ? ' "' + text + '"' : ''));
+  return true;
+}
+function ilBag() {                                             // her own pick: weighted by what fits her now
+  const ids = ilChoices(false); if (!ids.length) return ilRun('window', '', undefined, 'app');
+  let sum = 0; const w = ids.map(id => (sum += IDLE_ACTS[id].fit(), sum)); const r = Math.random() * sum;
+  return ilRun(ids[w.findIndex(x => x >= r)], '', undefined, 'app');
+}
+function idleLife(now) {
+  if (IL.asking) return;
+  STATS.nextAuto = now + 8;
+  const brainOk = now - IL.failT > 180;                        // a brain that failed gets 3 minutes of rest
+  if (!brainOk || now - IL.askT < 60 + Math.random() * 60) return ilBag();
+  IL.asking = true; IL.askT = now;
+  const ids = ilChoices(true), base = String(window.AIWorld.brainUrl || 'http://localhost:5005/brain').replace(/\/brain$/, '');
+  const roomNow = [ROOMSTATE.tv ? 'the TV shows ' + (ROOMSTATE.tvText || 'something') : 'the TV is off', ROOMSTATE.lamp ? 'the lamp is on' : 'the lamp is off'].join(', ');
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), IL.timeout || 12000);
+  fetch(base + '/idle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
+    body: JSON.stringify({ choices: ids.map(id => ({ id, what: IDLE_ACTS[id].what })), mood: Math.round(STATS.mood), energy: Math.round(STATS.energy),
+      bored: STATS.focus < 40 ? 'high' : 'low', time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), last: IL.last.slice(-6), now: roomNow }) })
+    .then(r => r.json()).then(j => {
+      clearTimeout(to); IL.asking = false;
+      if (!j || !ids.includes(j.do)) throw new Error((j && j.error) || 'bad answer');
+      const asked = IL.askT, go = (tries) => {                 // she may still be finishing a small step: wait for it (up to about 12 s)
+        if (FX.talking || busyTalking() || STATS.lastInput > asked || !STATS.auto) { IL.skipped = (IL.skipped || 0) + 1; return; }   // he talked to her meanwhile: his turn wins
+        if (act.cur || act.queue.length) return tries > 0 ? setTimeout(() => go(tries - 1), 500) : (IL.skipped = (IL.skipped || 0) + 1);
+        ilRun(j.do, j.text, String(j.say || ''), 'AI ' + (j.by || ''));
+      };
+      go(24);
+    }).catch(e => { clearTimeout(to); IL.asking = false; IL.failT = STATS.now; IL.err = e.message; console.warn('free time brain: ' + e.message + ' (her own list now)'); if (!act.cur && !act.queue.length) ilBag(); });
+}
+window.AIWorld.idleLife = { do: (id, text) => ilRun(id, text, undefined, 'test'), ask: (ms) => { if (ms) IL.timeout = ms; IL.askT = IL.failT = -1e9; idleLife(STATS.now); }, state: () => ({ last: IL.last.slice(), log: IL.log.slice(), choices: ilChoices(true), asking: IL.asking, talking: !!(FX.talking || busyTalking()), busy: !!(act.cur || act.queue.length), now: Math.round(STATS.now), next: Math.round(STATS.nextAuto), skipped: IL.skipped || 0, err: IL.err || '', cur: act.cur ? JSON.stringify(act.cur).slice(0, 120) : '', q: act.queue.length }), acts: IDLE_ACTS,
+  check: () => {                                                // test: every spot, target and clip the list uses really exists
+    const bad = [], all = MIXLIB.all.length ? MIXLIB.all : MIXLIB.list;
+    for (const id in IDLE_ACTS) for (const st of IDLE_ACTS[id].acts('x')) {
+      if (typeof st.walk === 'string' && !ROOM_SPOTS[st.walk]) bad.push(id + ': no spot ' + st.walk);
+      if (typeof st.walk === 'string' && ROOM_SPOTS[st.walk] && cellBlocked(ROOM_SPOTS[st.walk].x, ROOM_SPOTS[st.walk].z)) bad.push(id + ': spot inside furniture ' + st.walk);
+      if (typeof st.point === 'string' && !POINT_AT[st.point] && !ROOM_SPOTS[st.point]) bad.push(id + ': no point target ' + st.point);
+      if (typeof st.face === 'string' && st.face !== 'camera' && !POINT_AT[st.face] && !ROOM_SPOTS[st.face]) bad.push(id + ': no face target ' + st.face);
+      if (st.motion !== undefined) { const q = String(st.motion).toLowerCase(); if (!all.some(x => x.name.toLowerCase() === q)) bad.push(id + ': no clip ' + st.motion); }
+    }
+    return bad;
+  },
+  where: () => ({ x: +girl.position.x.toFixed(2), z: +girl.position.z.toFixed(2), clip: MIXLIB.cur ? MIXLIB.cur.name : '' }) };
 function autoTick() {
   if (!STATS.auto || !loaded || act.cur || act.queue.length || STATS.hostage || FX.talking || busyTalking()) { if (FX.talking || busyTalking()) STATS.lastInput = STATS.now; return; }
   const now = STATS.now, idleFor = now - STATS.lastInput;
@@ -3646,6 +3747,7 @@ function autoTick() {
   STATS.nextAuto = now + 8 + Math.random() * 8;
   if (STATS.energy < 25) { say(pick(LINES.yawn)); setMood('unimpressed', 0.6, 4); window.AIWorld.act([{ sit: 'sofa', time: 14 }]); return; }
   if (STATS.annoy > 55) { window.AIWorld.act([{ rebel: 'cross', quiet: true }]); return; }
+  if (CREATOR) { idleLife(now); return; }     // IDLE_LIFE_V1: the creator home has her own free-time mind (below)
   if (idleFor > 25 || STATS.focus < 40) {
     const r = Math.random();
     if (r < 0.25) { say(pick(LINES.bored)); window.AIWorld.act([{ walk: 'window' }, { wait: 2 }, { face: 'camera' }]); }

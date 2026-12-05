@@ -269,6 +269,18 @@
       }
       return J({ error: 'judge down' }, 500);
     }
+    if (path === '/idle') {                                    // IDLE_LIFE_V1: the AI picks what she does in her free time
+      await promptsReady;
+      const ch = (body.choices || []).filter(c => c && c.id), ids = ch.map(c => String(c.id));
+      if (!ids.length || !P.idle) return J({ error: 'no choices' }, 400);
+      const user = 'Things she can do now:\n' + ch.slice(0, 40).map(c => '- ' + c.id + ': ' + String(c.what || '').slice(0, 120)).join('\n') +
+        '\n\nHer state: mood ' + body.mood + '/100, energy ' + body.energy + '/100, boredom ' + body.bored + '. Local time: ' + String(body.time || '?').slice(0, 20) +
+        '.\nShe did recently (newest last): ' + ((body.last || []).slice(-6).join(', ') || 'nothing yet') + '.\nRight now in the room: ' + String(body.now || 'nothing special').slice(0, 300);
+      for (const f of [() => gemini('gemini-3.5-flash-lite', P.idle, user, true, 200), () => groq(P.idle, user, true, 200)]) {
+        try { const j = pick(await f()); if (ids.includes(String(j.do))) return J({ do: String(j.do), say: String(j.say || '').slice(0, 120), text: String(j.text || '').slice(0, 60), why: String(j.why || '').slice(0, 120), by: 'phone' }); } catch (e) {}
+      }
+      return J({ error: 'idle brain down' }, 500);
+    }
     if (path === '/think') {
       await promptsReady; const q = String(body.question || '');
       for (const f of [() => gemini('gemini-3.5-flash-lite', P.think, q, false, 900), () => groq(P.think, q, false, 900)]) { try { return J({ answer: (await f()).trim(), by: 'phone' }); } catch (e) {} }

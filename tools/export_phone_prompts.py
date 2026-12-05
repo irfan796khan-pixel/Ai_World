@@ -15,6 +15,7 @@ out = {
     "personality": B.PERSONALITY,
     "live_system": B.LIVE_RULES and (B.PERSONALITY.split("EMOTIONS:")[0].strip() + "\n" + B.LIVE_RULES),
     "judge": B.JUDGE_SYSTEM,
+    "idle": B.IDLE_SYSTEM,
     "think": B.THINK_SYSTEM,
     "draw": B.DRAW_SYSTEM, "svg_tags": list(B.SVG_TAGS), "sculpt": B.SCULPT_SYSTEM, "sculpt_shapes": list(B.SCULPT_SHAPES), "sculpt_forma": B.SCULPT_FORMA_SYSTEM,   # FORMA_SCULPT_V1
     "shows": shows,
