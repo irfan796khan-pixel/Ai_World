@@ -561,6 +561,7 @@ const LIP_GAIN = { jawOpen: 1.0, mouthClose: 1.0, mouthFunnel: 1.0, mouthPucker:
   cheekPuff: 0.4, cheekSquintLeft: 0.8, cheekSquintRight: 0.8, noseSneerLeft: 0.6, noseSneerRight: 0.6 };
 function lipsyncStart(ctx) {
   if (window.AIWorld && window.AIWorld.phone) return;      // PHONE_PURE_V1: no lip sync on the phone
+  if (LIPA.on) return;                                     // LIP_AHEAD_LAPTOP_V1: lip-ahead does the mouth; the model would only trail behind
   if (!LIP.on || LIP.node || LIP.loading || !ctx.audioWorklet) return;
   LIP.loading = true;
   import('https://cdn.jsdelivr.net/npm/callable-lipsync@0.3.1/js/web.js')
@@ -596,7 +597,11 @@ function lipsyncFace() {          // her mouth values from the model for what is
 //   AIWorld.lipAhead()        -> { on, segments, lead }
 //   AIWorld.lipAhead(false)   -> turn off (old mouth),  AIWorld.lipAhead(true) -> on
 // ============================================================================
-const LIPA = { on: (() => { try { const v = localStorage.getItem('aiworld_lipahead'); if (v) return v === 'on'; } catch (e) {} return !!(window.AIWorld && window.AIWorld.phone); })(),   // phone: on by default; laptop: off (it has the model) unless AIWorld.lipAhead(true)
+// LIP_AHEAD_LAPTOP_V1 (Imran 4 Dec: "lipsync is not catching up"): on the laptop the mouth came from the callable-lipsync model,
+// which only listens to the voice as it plays, so the mouth was always about 0.16 s BEHIND her voice (more when frames are late).
+// Now lip-ahead is on everywhere (phone and laptop), also for "her voice" (Piper, through speak()). The model is no longer loaded
+// while lip-ahead is on. AIWorld.lipAhead(false) goes back to the model (saved in this browser).
+const LIPA = { on: (() => { try { const v = localStorage.getItem('aiworld_lipahead2'); if (v) return v === 'on'; } catch (e) {} return true; })(),   // on for phone and laptop (LIP_AHEAD_LAPTOP_V1)
                segs: [], peak: 0.12, lead: 0.045, lpY: 0 };
 function lipAheadPush(f, rate, at, speed) {          // f = Float32 samples of one voice piece, at = clock time it starts playing
   if (!LIPA.on || !f || !f.length) return;
@@ -655,8 +660,8 @@ function lipAheadFace() {                            // her mouth for what you h
 }
 function lipAheadApi(on) {
   if (on === undefined) return { on: LIPA.on, segments: LIPA.segs.length, lead: LIPA.lead, peak: +LIPA.peak.toFixed(3) };
-  LIPA.on = !!on; try { localStorage.setItem('aiworld_lipahead', LIPA.on ? 'on' : 'off'); } catch (e) {}
-  if (!LIPA.on) lipAheadClear(); return LIPA.on;
+  LIPA.on = !!on; try { localStorage.setItem('aiworld_lipahead2', LIPA.on ? 'on' : 'off'); } catch (e) {}
+  if (!LIPA.on) { lipAheadClear(); if (VOICE.ctx) lipsyncStart(VOICE.ctx); } return LIPA.on;
 }
 function lipsyncApi(on) {
   if (on === undefined) { const n = LIP.node, s = n && n.stats;
@@ -743,7 +748,9 @@ async function speak(audio) {             // audio: a URL, a Blob (e.g. from Ele
   return new Promise(res => {
     const s = ctx.createBufferSource(); s.buffer = decoded; s.connect(VOICE.inp);
     s.onended = () => { if (VOICE.src === s) { VOICE.src = null; FX.talking = false; } res(); };
-    VOICE.src = s; VOICE.resolve = res; FX.talking = true; s.start();
+    const at = ctx.currentTime + 0.03;                      // LIP_AHEAD_LAPTOP_V1: the whole line is known, so store its mouth shapes for the exact play time
+    lipAheadPush(decoded.getChannelData(0), decoded.sampleRate, at, 1);
+    VOICE.src = s; VOICE.resolve = res; FX.talking = true; s.start(at);
   });
 }
 function stopSpeaking() {
