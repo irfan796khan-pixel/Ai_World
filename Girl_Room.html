@@ -1099,12 +1099,15 @@ async function handleReply(r) {
 //   Walking into the ball kicks it.
 const act = { queue: [], cur: null, t: 0, walking: false, waving: 0, onDone: null, turnD: 0, turnT: 0, pointing: 0, pointAt: null, thumbs: 0 };
 const WALK_SPEED = 1.4;   // metres per second
-const RUN_SPEED = 4.0;    // she runs only when told, or on trips over 9 m, with the Meshy running clip
+const RUN_SPEED = 3.4;    // she runs only when told, or on trips over 9 m. NEW_WALK_RUN_V1: a jog now (Run Fast 3), was 4.0 with a sprint clip
 // FEET_ON_GROUND_V1 (Imran: "her walk and run don't seem attached to the ground"): the clips' own ground speed, measured
 // on 4 Dec 2026 in headless Chrome (straight walk, the value where the toe on the floor slides least): Walking Woman
 // 1.8 m/s, Running 6.0 m/s (it is a sprint). She used to move at 1.1 and 2.6 with the clips at normal speed, so her feet
 // slid on the floor. Now the clip plays at (her speed / clip speed), and her speed builds up and slows down with her steps.
-const CLIP_GROUND = { walking: 1.8, running: 6.0 };
+// NEW_WALK_RUN_V1 (Imran 4 Dec: "change her walking and running with Meshy brand new"): new clips Walking 2 (Meshy 566)
+// and Run Fast 3 (Meshy 530, an upright jog). Ground speed measured on her skeleton the same way and scaled like the
+// old clips were: walk 1.37 m/s, run 3.28 m/s. Foot slide inside the clips: walk 0.07 m/s (old 0.31), run 0.20 (old 0.50).
+const CLIP_GROUND = { walking: 1.37, running: 3.28 };
 // In the running clip her left toe goes 5 cm lower than in walking (into the floor). While she runs, her body is lifted
 // so the lowest toe never goes under TOE_FLOOR (the toe height when she stands and walks, measured 0.03 m).
 const TOE_FLOOR = 0.03;

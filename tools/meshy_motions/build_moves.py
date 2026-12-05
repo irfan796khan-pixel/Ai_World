@@ -1,3 +1,4 @@
+# NEW_WALK_RUN_V1: walking and running are now made by new_walk_run.py (Walking 2 / Run Fast 3); run it after this file.
 import json, sys, numpy as np
 sys.path.insert(0, '.')
 from meshy_bake import bake, slerp

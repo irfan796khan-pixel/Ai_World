@@ -76,7 +76,7 @@ def straighten(c, target=0.0):
 KEEP_BENT = {'Formal Bow', 'Catching Breath', 'Half Squat with Thumb Up', 'Left Hand Bitten, Step Back', 'Kick a Soccer Ball',
              'Happy Jump Female', 'Sneaky Walk'}
 TARGET = {'idle': 0, 'look': 0, 'talk': 0, 'gesture': 0, 'acting': 0, 'turn': 0, 'walk': 5}   # walk: 95 deg (5 forward)
-LOOPS = {'idle': 0, 'talking': 0, 'waving': 0, 'walking': 5}                               # running is left as Meshy made it
+LOOPS = {'idle': 0, 'talking': 0, 'waving': 0, 'walking': 5, 'running': 8}                # NEW_WALK_RUN_V1: run 8 deg forward
 SPECIAL = {'Walk Backward': 1, 'Step Back': 1, 'Walk Turn Right (female)': 5}
 
 
