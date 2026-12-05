@@ -3,7 +3,8 @@
 120 moves from the Meshy AI animation library (no dances), rigged on her shape at Meshy and baked onto her own 65 bones.
 Her face, mouth and lip sync are not touched. The old Mixamo clips (mixamo_motions/, 190 clips) and the Mixamo loops in moves.json were removed.
 
-Main loops in moves.json: idle = Idle 12, walking = Walking Woman, running = Meshy Running, waving = Wave One Hand, talking = Stand and Chat.
+Main loops in moves.json: idle = Idle 12, walking = Walking 2 (Meshy 566), running = Run Fast 3 (Meshy 530, a jog), waving = Wave One Hand, talking = Stand and Chat.
+Walk and run changed on 4 Dec 2026 (tools/meshy_motions/new_walk_run.py). Old loops were Walking Woman and Meshy Running (a sprint). Walking Woman is no longer used.
 
 "Self" = yes means she may play it by herself while standing idle. Every move can be played on request: `AIWorld.playMotion('Shrug')`. Full list in the app: `AIWorld.motions().names`.
 
