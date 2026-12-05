@@ -1107,7 +1107,9 @@ const RUN_SPEED = 3.4;    // she runs only when told, or on trips over 9 m. NEW_
 // NEW_WALK_RUN_V1 (Imran 4 Dec: "change her walking and running with Meshy brand new"): new clips Walking 2 (Meshy 566)
 // and Run Fast 3 (Meshy 530, an upright jog). Ground speed measured on her skeleton the same way and scaled like the
 // old clips were: walk 1.37 m/s, run 3.28 m/s. Foot slide inside the clips: walk 0.07 m/s (old 0.31), run 0.20 (old 0.50).
-const CLIP_GROUND = { walking: 1.37, running: 3.28 };
+// LOOP_BAKE_V1 (Imran: "walk looks glitchy like 1 fps"): the clips were rebaked as true loops (the old bake held a pose at the
+// loop point once per step cycle); ground speed measured again: walk 1.43, run 3.45.
+const CLIP_GROUND = { walking: 1.43, running: 3.45 };
 // In the running clip her left toe goes 5 cm lower than in walking (into the floor). While she runs, her body is lifted
 // so the lowest toe never goes under TOE_FLOOR (the toe height when she stands and walks, measured 0.03 m).
 const TOE_FLOOR = 0.03;

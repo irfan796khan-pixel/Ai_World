@@ -67,7 +67,8 @@ def load(path):
     return j, acc
 
 
-def bake(glb, movesp, label):
+def bake(glb, movesp, label, loop=False):
+    # LOOP_BAKE_V1: loop=True samples from the first key (Meshy keys start at 1/30 s, so t=0 repeated key 1 = a held frame)
     j, acc = load(glb)
     nodes = j['nodes']; parent = {}
     for i, n in enumerate(nodes):
@@ -88,7 +89,8 @@ def bake(glb, movesp, label):
     for c in anim['channels']:
         s = anim['samplers'][c['sampler']]; t = acc(s['input'])[:, 0]; v = acc(s['output'])
         ch[(c['target']['node'], c['target']['path'])] = (t, v); tmax = max(tmax, t[-1])
-    frames = max(2, int(round(tmax * 30)))
+    tmin = min(tv[0][0] for tv in ch.values()) if loop else 0.0
+    frames = max(2, int(round((tmax - tmin) * 30)) + (1 if loop else 0))
 
     def local(ni, t):
         n = nodes[ni]
@@ -103,7 +105,7 @@ def bake(glb, movesp, label):
 
     tracks = {k: [] for k in NAME.values()}; hips = []
     for f in range(frames):
-        t = f / 30.0; WR, WP, WS = {}, {}, {}
+        t = tmin + f / 30.0; WR, WP, WS = {}, {}, {}
 
         def world(ni):
             if ni in WR: return
