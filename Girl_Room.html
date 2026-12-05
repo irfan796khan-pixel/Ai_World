@@ -1098,8 +1098,17 @@ async function handleReply(r) {
 //   {reset:true}                        puts the ball, glass and book back (cleans up the shards)
 //   Walking into the ball kicks it.
 const act = { queue: [], cur: null, t: 0, walking: false, waving: 0, onDone: null, turnD: 0, turnT: 0, pointing: 0, pointAt: null, thumbs: 0 };
-const WALK_SPEED = 1.1;   // metres per second
-const RUN_SPEED = 2.6;    // she runs only when told, or on trips over 9 m, with the Mixamo running clip
+const WALK_SPEED = 1.4;   // metres per second
+const RUN_SPEED = 4.0;    // she runs only when told, or on trips over 9 m, with the Meshy running clip
+// FEET_ON_GROUND_V1 (Imran: "her walk and run don't seem attached to the ground"): the clips' own ground speed, measured
+// on 4 Dec 2026 in headless Chrome (straight walk, the value where the toe on the floor slides least): Walking Woman
+// 1.8 m/s, Running 6.0 m/s (it is a sprint). She used to move at 1.1 and 2.6 with the clips at normal speed, so her feet
+// slid on the floor. Now the clip plays at (her speed / clip speed), and her speed builds up and slows down with her steps.
+const CLIP_GROUND = { walking: 1.8, running: 6.0 };
+// In the running clip her left toe goes 5 cm lower than in walking (into the floor). While she runs, her body is lifted
+// so the lowest toe never goes under TOE_FLOOR (the toe height when she stands and walks, measured 0.03 m).
+const TOE_FLOOR = 0.03;
+act.spd = 0;
 
 // Furniture she must walk around (footprints, in metres). M = her body radius.
 const OBSTACLES = [
@@ -1302,6 +1311,7 @@ function startAction(a) {
 }
 function finishAction() {
   const done = act.cur; act.cur = null; act.walking = false; act.running = false;
+  if (!(act.queue.length && act.queue[0].walk !== undefined)) act.spd = 0;   // FEET_ON_GROUND_V1: keeps her speed when the next step is also a walk
   if (done && done._kind) clumsyEnd(done);
   // moves made of several steps report once, with the action the brain sent
   const report = done && (done._report || (done._expanded || done._sub ? null : done));
@@ -1329,7 +1339,11 @@ function actionTick(t, dt) {
       return finishAction();
     }
     turnToward(Math.atan2(d.x, d.z), dt);
-    girl.position.addScaledVector(d.normalize(), Math.min(dist, (act.running ? RUN_SPEED : WALK_SPEED * (act.lazy ? 0.6 : 1)) * dt));
+    let goal = act.running ? RUN_SPEED : WALK_SPEED * (act.lazy ? 0.6 : 1);
+    goal *= Math.max(0.1, Math.cos(Math.min(1.5, Math.abs(act.turnD))));   // FEET_ON_GROUND_V1: a big turn first, then off she goes (no sliding sideways)
+    if (a._path.length === 1) goal *= Math.min(1, 0.3 + dist / (act.running ? 1.6 : 0.7));   // FEET_ON_GROUND_V1: slows down before she stops
+    act.spd += (goal - act.spd) * Math.min(1, dt * (act.running ? 3 : 5));                    // and speeds up step by step at the start
+    girl.position.addScaledVector(d.normalize(), Math.min(dist, Math.max(0.05, act.spd) * dt));
   } else if (a._dur !== undefined) { if (act.t >= a._dur) finishAction(); }
   else if (a._yaw !== undefined) { if (turnToward(a._yaw, dt) < 0.02 || act.t > 3) finishAction(); }
   else if (a.wave !== undefined) { act.waving -= dt; if (act.waving <= 0) { act.waving = 0; finishAction(); } }
@@ -1914,8 +1928,8 @@ function mocapTick(t, dt) {
   const clumsy = a && a._kind;
   const turning = a && !act.walking && a._yaw !== undefined && Math.abs(act.turnD) > 0.1;
   let want = 'idle', speed = 1;
-  if (act.walking) { want = act.running ? 'running' : 'walking'; if (act.lazy) speed = 0.62; }
-  else if (turning) { want = 'walking'; speed = 0.85; }            // small steps while she turns on the spot
+  if (act.walking) { want = act.running ? 'running' : 'walking'; speed = Math.max(0.3, act.spd / CLIP_GROUND[want]); }   // FEET_ON_GROUND_V1: steps match the ground she covers
+  else if (turning) { want = 'walking'; speed = 0.6; }            // small steps while she turns on the spot
   else if (act.waving > 0) want = 'waving';
   else if (FX.talkW > 0.3) want = 'talking';          // stays on through the short pauses between sentences
   if (mixTick(t, want === 'idle' && !a)) want = 'mix';   // MIXAMO_MOTIONS_V1: a Mixamo motion while she stands idle
@@ -1963,6 +1977,15 @@ function mocapTick(t, dt) {
     _v2.set(0, 0, 0);
     let acc = 0; for (const [k, L] of layers) { clipHip(MOCAP.clips[k], L.t, _v1); acc += L.w; _v2.lerp(_v1, L.w / acc); }
     bones.spine.position.set(MOCAP.hipRest.x - _v2.x * MOCAP.hipH * W, MOCAP.hipRest.y + _v2.y * MOCAP.hipH * W, MOCAP.hipRest.z - _v2.z * MOCAP.hipH * W);
+  }
+  // FEET_ON_GROUND_V1: no toes under the floor while she runs
+  const runW = MOCAP.layers.running ? MOCAP.layers.running.w : 0;
+  if (!clumsy && bones.toeL && bones.toeR && (runW > 0.01 || MOCAP.lift > 0.0005)) {
+    const y0 = girl.position.y;
+    const low = Math.min(bones.toeL.getWorldPosition(_v1).y, bones.toeR.getWorldPosition(_v2).y) - y0;
+    const need = runW > 0.01 ? Math.max(0, TOE_FLOOR - low) * runW : 0;
+    MOCAP.lift = (MOCAP.lift || 0) + (need - (MOCAP.lift || 0)) * Math.min(1, dt * (need > (MOCAP.lift || 0) ? 30 : 8));
+    girl.position.y = MOCAP.lift;
   }
 }
 
