@@ -1221,7 +1221,77 @@ function findPath(from, to) {
     pts.unshift(new THREE.Vector3(px, 0, pz));
   }
   if (pts.length) pts[pts.length - 1] = to.clone();
-  return lead.concat(pts.length ? pts : [to.clone()]);
+  return roundPath(from, lead.concat(pts.length ? pts : [to.clone()]));
+}
+// ROUND_WALK_V1 (Imran 4 Dec: "she walks in square corners, when she hits something she turns 90 degrees; can she have a
+// round walk so she never touches anything"): the grid search only goes in 4 directions, so the way was a staircase of
+// 90 degree turns. Now: 1) straight lines wherever the way is free, with WALK_PAD extra space around furniture
+// (she keeps BODY_RADIUS + WALK_PAD = 0.5 m from everything when she can), 2) every corner becomes a soft curve
+// (checked point by point, so a curve never cuts into furniture; tight spots keep a smaller curve).
+const WALK_PAD = 0.15;
+function blockedPad(x, z, pad) {
+  if (x < RM.nav.x0 + pad || x > RM.nav.x1 - pad || z < RM.nav.z0 + pad || z > RM.nav.z1 - pad) return true;
+  const r = BODY_RADIUS + pad;
+  return OBSTACLES.some(o => x > o.x0 - r && x < o.x1 + r && z > o.z0 - r && z < o.z1 + r);
+}
+// is the straight line a -> b free? Samples where she starts or ends inside a margin (start next to furniture, or a
+// spot like "sofa" that sits in the margin) are allowed, only while she is still on her way out / already arriving.
+function lineFree(a, b, pad, okA = false, okB = false) {   // okA / okB: a / b is her real start / the target
+  // only a start / target that really sits inside a body margin gets a way out / in: up to 0.6 m from it
+  const freeA = okA && blockedPad(a.x, a.z, 0), freeB = okB && blockedPad(b.x, b.z, 0);
+  const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(L / 0.04));
+  for (let i = 0; i <= n; i++) {
+    const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n;
+    if (blockedPad(x, z, 0.12 - BODY_RADIUS)) return false;                     // never closer than 12 cm to the furniture itself
+    if (!blockedPad(x, z, pad)) continue;
+    if (freeA && Math.hypot(x - a.x, z - a.z) < 0.6) continue;
+    if (freeB && Math.hypot(x - b.x, z - b.z) < 0.6) continue;
+    return false;
+  }
+  return true;
+}
+function roundPath(from, path) {
+  try {
+    const raw = [from.clone().setY(0)].concat(path.map(p => p.clone().setY(0)));
+    if (raw.length < 3) return path;
+    // 1. straight lines: from each point jump to the farthest point she can see (first with extra space, then without)
+    const out = [raw[0]];
+    let i = 0;
+    while (i < raw.length - 1) {
+      let j = i + 1;
+      for (const pad of [WALK_PAD, 0]) {
+        let best = -1;
+        for (let k = raw.length - 1; k > i + 1; k--) if (lineFree(raw[i], raw[k], pad, i === 0, k === raw.length - 1)) { best = k; break; }
+        if (best > 0) { j = best; break; }
+      }
+      out.push(raw[j]); i = j;
+    }
+    // 2. soft curves at the corners
+    const res = [out[0]];
+    for (let c = 1; c < out.length - 1; c++) {
+      const A = res[res.length - 1], P = out[c], B = out[c + 1];
+      const da = Math.hypot(P.x - A.x, P.z - A.z), db = Math.hypot(B.x - P.x, B.z - P.z);
+      if (da < 1e-3 || db < 1e-3) { res.push(P); continue; }
+      let r = Math.min(0.9, da * 0.5, db * 0.5), curve = null;
+      while (r > 0.06 && !curve) {
+        const p0 = new THREE.Vector3(P.x + (A.x - P.x) * r / da, 0, P.z + (A.z - P.z) * r / da);
+        const p2 = new THREE.Vector3(P.x + (B.x - P.x) * r / db, 0, P.z + (B.z - P.z) * r / db);
+        const pts = [];
+        for (let s = 0; s <= 8; s++) {                 // curve through the corner (quadratic Bezier), 9 points
+          const u = s / 8, w0 = (1 - u) * (1 - u), w1 = 2 * u * (1 - u), w2 = u * u;
+          pts.push(new THREE.Vector3(w0 * p0.x + w1 * P.x + w2 * p2.x, 0, w0 * p0.z + w1 * P.z + w2 * p2.z));
+        }
+        let ok = true;
+        for (let s = 0; s < pts.length - 1 && ok; s++) ok = lineFree(pts[s], pts[s + 1], 0, c === 1 && blockedPad(A.x, A.z, 0), c === out.length - 2 && blockedPad(B.x, B.z, 0));
+        if (ok) curve = pts; else r *= 0.5;
+      }
+      if (curve) res.push(...curve); else res.push(P);
+    }
+    res.push(out[out.length - 1]);
+    res.shift();                                        // her own position is not a waypoint
+    const last = path[path.length - 1]; res[res.length - 1] = last.clone();
+    return res.filter((p, k) => k === res.length - 1 || Math.hypot(p.x - res[k + 1].x, p.z - res[k + 1].z) > 0.04);
+  } catch (e) { console.warn('roundPath failed, square path used', e); return path; }
 }
 // ROOM_STATE_V1: what is really on, so she can tell the truth about it
 const ROOMSTATE = { lamp: false, tv: false, tvText: '' };
@@ -3952,7 +4022,9 @@ MOOD.plain = { tone: renderer.toneMapping, exp: renderer.toneMappingExposure, wa
 //   BACK  behind her and above, on the left, a thin bright rim on hair and shoulders so she pops from the wall
 //   PRACTICALS  the lamp, fairy lights and neon sign that are visible in the room
 // All warm white, so the colors match. AIWorld.lights({key:1, fill:0.5, edge:1.2}) changes them, AIWorld.lights(false) turns the rig off.
-const RIG = { on: true, key: 1.0, fill: 0.5, edge: 1.3 };
+// NO_HEAD_LIGHTS_V1 (Imran 4 Dec: "three point light, I want you to remove that, it walks with her on her head"):
+// the rig is off. AIWorld.lights(true) turns it back on.
+const RIG = { on: false, key: 1.0, fill: 0.5, edge: 1.3 };
 RIG.keyL = new THREE.SpotLight(0xffe9d6, 0, 9, 0.6, 1.0, 1.0); RIG.fillL = new THREE.SpotLight(0xffe2cc, 0, 9, 0.8, 1.0, 1.0); RIG.edgeL = new THREE.SpotLight(0xfff1e6, 0, 7, 0.45, 0.8, 1.0);
 for (const L of [RIG.keyL, RIG.fillL, RIG.edgeL]) { L.castShadow = false; scene.add(L); scene.add(L.target); }
 // SOFTBOX_V1 (Imran 30 Nov: "smooth lighting, not sharp" on her 3 lights): soft rectangle panels instead of small spot lights.
@@ -3970,6 +4042,11 @@ window.AIWorld.lights = (o) => { if (o === false) RIG.on = false; else { RIG.on 
 window.AIWorld.cameraLight = (on, strength) => window.AIWorld.lights(on === false ? false : (strength !== undefined ? { key: strength } : true));
 window.AIWorld.onFrame.push(() => {
   if (!loaded) return;
+  if (!RIG.on) {                                        // NO_HEAD_LIGHTS_V1: off = no lights moving with her
+    RIG.keyL.intensity = RIG.fillL.intensity = RIG.edgeL.intensity = 0;
+    if (RIG.soft) RIG.keyA.intensity = RIG.fillA.intensity = RIG.edgeA.intensity = 0;
+    return;
+  }
   const head = bones.spine006 ? bones.spine006.getWorldPosition(V3(0, 0, 0)) : girl.position.clone().setY(1.5);
   const toCam = V3(camera.position.x - head.x, 0, camera.position.z - head.z); if (toCam.lengthSq() < 1e-4) toCam.set(0, 0, 1); toCam.normalize();
   const right = V3(toCam.z, 0, -toCam.x), c = Math.SQRT1_2;
