@@ -6,7 +6,7 @@ Puts two new Meshy library moves in as her walking and running loops in moves.js
 Both made on her Meshy rig 01a23bf1-eafc-71f2-984c-604fc37bb747, then:
   1. baked onto her 65 bones (meshy_bake.py)
   2. walk in place: the forward hip travel Meshy puts in the clip is taken out (the app moves her itself)
-  3. loop without a jump (seamless from build_moves.py)
+  3. loops as Meshy made it (all keys, from the first one; no easing at the end: that made a stutter every loop)
   4. back lean set: walk 5 deg forward (95 deg), run 8 deg forward (posture.py)
 
 usage: python3 new_walk_run.py WALK.glb RUN.glb [moves.json]
@@ -50,8 +50,8 @@ def in_place(c):
 
 def make(glb, moves, key):
     label, mid, lean = PICK[key]
-    o, facing, H = bake(glb, moves, label)
-    o = seamless(in_place(o))
+    o, facing, H = bake(glb, moves, label, loop=True)
+    o = in_place(o)   # LOOP_BAKE_V1: Meshy walk/run already loop by themselves; no seamless() (it slowed the last frames = a stutter each loop)
     o = posture.straighten(o, lean); o = posture.straighten(o, lean)
     o['label'] = label; o['meshy_id'] = mid
     return o
