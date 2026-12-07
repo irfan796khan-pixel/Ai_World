@@ -598,7 +598,9 @@ GEMINI_SMART = "gemini-3.8-flash"     # LONG_SHOW_V1: smarter model for presenta
 # FUNNY_LITE_V1 (Imran, 29 Nov: "the smaller Gemini was funnier"): Flash-Lite writes the shows first (also 500 a day free
 # instead of 20); the big models are only backups. (2.5 Flash was shut down 16 Oct 2026.)
 SHOW_ROTATION = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
-SHOW_BACKUPS = ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-4-hydrogen"]
+# FREE_LIMITS_V1 (7 Dec): Gemma 4 31B is free with 14,400 a day (30 a minute), so it comes before the
+# 20-a-day models, which are now the very last backups.
+SHOW_BACKUPS = ["gemini-3.5-flash", "gemma-4-31b-it", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-4-hydrogen"]
 SHOW_STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_memory", "show_models.json")
 
 
@@ -2104,6 +2106,11 @@ def model_text(provider, system, user, max_tokens=4000, smart=False):
         # LONG_SHOW_V1: shows use the smarter Gemini Flash with real thinking (free plan: 20 a day); if it says no,
         # the normal fast model writes it.
         tries = ([(GEMINI_SMART, "low")] if smart and GEMINI_SMART != normal else []) + [(normal, "low" if smart else "minimal")]   # "high" took over 3 minutes
+        # FREE_LIMITS_V1 (7 Dec, rate-limit page: 3.8 Flash hit 30 of 20 a day and 12 of 5 a minute): a model that said
+        # "limit reached" (429) today is not asked again until midnight Pacific.
+        if provider == "gemini":
+            gone = show_state()["used_up"]
+            tries = [t for t in tries if t[0] not in gone] or tries[-1:]
         headers = {"Content-Type": "application/json", "x-goog-api-key": key}
         for n, (model, level) in enumerate(tries):
             payload = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
@@ -2118,6 +2125,8 @@ def model_text(provider, system, user, max_tokens=4000, smart=False):
                     payload["generationConfig"].pop("thinkingConfig", None)
                     data = send_json(base % model, payload, headers, 300)
             except (urllib.error.HTTPError, urllib.error.URLError) as error:
+                if provider == "gemini":
+                    show_model_result(model, error)   # FREE_LIMITS_V1: remembers a 429 for the rest of the day
                 if n == len(tries) - 1:
                     raise
                 print("Show by %s failed (%s): using %s." % (model, error, tries[n + 1][0]))
