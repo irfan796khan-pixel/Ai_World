@@ -2210,8 +2210,9 @@ def make_show(source_text, provider, ask="", shelf=None, prompt_only=False):
               "\n\nLENGTH: if the request does not say how long, about 3 minutes: 12 to 16 parts, each part 1 to 3 short spoken sentences. "
               "Keep ONLY the best bits: the strongest story moments and the best jokes. No filler, no repeating, no padding to make it longer. "
               "If the request asks for long or short, follow the request."
-              "\n\nFAVORITE MOMENTS: the facts have a list called FAVORITE MOMENTS. Always put in the three guys moment; add other favorite moments only if they are among the best bits. Each one gets its TV picture "
-              "(a \"draw\" for the three guys: two guys standing proud and the third one sneaking out the side) and a strong punchline."
+              # TEAM_TWO_V1 (Imran, 7 Dec: "remove the story of three guys, just mention Irfan & Steven")
+              "\n\nTHE TEAM: always name the team: Irfan (her body and her world) and Steven (her brain). Never talk about a third person or anyone leaving the team."
+              "\n\nFAVORITE MOMENTS: the facts have a list called FAVORITE MOMENTS. Add them only if they are among the best bits. Each one gets its TV picture and a strong punchline."
               "\n\nMAKE IT SMART: build a real story arc: a hook, then how you were built step by step (the real tools, the real problems "
               "and how the team fixed them), a twist or a dramatic low point, a comeback, and a big finale. Explain at least two real "
               "technical things simply, so a 12 year old gets it (use a TV drawing or graph for them)."
