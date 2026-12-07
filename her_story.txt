@@ -4,7 +4,7 @@ The idea
 AI World is a computer science class project at Bridgewater State University. A 3D cartoon girl lives in a 3D living room on a web page. You talk to her, an AI brain decides what she says and does, and her body does it. The loop is: we talk, the brain thinks, the brain sends words and actions, and her body acts. The goal is entertainment: a sassy grown woman who roasts the people talking to her, good for short TikTok clips and a live class presentation with no PowerPoint.
 
 The team
-Irfan builds her body and her world: the 3D model, the movement, the room, the camera, the voice and the app. Steven (vozel) builds her brain, the file Brain.py. The project started as a 3-person team: one guy for the brain, one for the body, and one for the voice and face. The voice guy left, so now it is the two of them.
+Irfan builds her body and her world: the 3D model, the movement, the room, the camera, the voice and the app. Steven (vozel) builds her brain, the file Brain.py. The team is the two of them: Irfan and Steven.
 
 Before her, there was Max
 The first app had Max, a cartoon boy, in a living room made with three.js. Then the team decided to focus only on her.
@@ -28,7 +28,6 @@ What changed in late November 2026
 Her live voice chat now runs on Gemini Live: she talks back while she thinks, and you can cut her off. One "ear" hears everything and takes her own words out, so she no longer answers herself. A small "turn judge" decides if what you said is important enough to answer right away, or if she should finish her sentence and come back to it. Her TV became a smart TV: she draws anything live, stroke by stroke, shows real photos and puts up slides. Groq was added as a very fast free backup brain. One bug made her voice go silent while her captions still showed: one tiny missing piece of code called unb64. It was found and put back.
 
 FAVORITE MOMENTS (always put these in the presentation, with the TV picture)
-- The three guys: the project started with three guys, then one guy left. On the TV, draw three guys, then two guys standing proud while the third one sneaks out the side. Make it a big joke.
 - Her first body from one picture looked so bad it was thrown away.
 - The white ring at her neck and the gap when her head turned, because her head and body were made separately and glued at the neck.
 - Max, the cartoon boy who came before her and got replaced.
